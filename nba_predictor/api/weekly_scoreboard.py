@@ -50,7 +50,10 @@ def should_publish(target_date: date, played_dates: set[date]) -> bool:
     El lunes, siempre. Un lunes sin mensaje 2 (día sin partidos) pasa al
     siguiente día con mensaje 2 de la misma semana: un día lo lleva si ningún
     día anterior de su semana tuvo partidos. `played_dates` son las fechas con
-    partidos de temporada regular ya jugados (tabla games).
+    partidos de temporada regular PROGRAMADOS según el calendario (desde el fix
+    del 2026-10-29; antes, lo ya jugado en la tabla games, que fallaba con
+    fechas aún sin ingestar). El llamador decide la fuente
+    (daily_predictions._dias_con_partidos).
     """
     lunes = target_date - timedelta(days=target_date.weekday())
     d = lunes

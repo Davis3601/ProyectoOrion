@@ -6114,6 +6114,87 @@ queda resuelta por la métrica que decide):
     iniciado. Cuál de las dos fracciones decide la verificación es
     adjudicación de Antonio.
 
+VERIFICACIÓN 2026-10-29 (solo lectura, 13:42 CDMX, fuera de la franja
+12:50-13:30): primeras capturas con el horario nuevo, contra el paso 4.
+
+  dato                    evening                     late
+  ejecución               nba-odds-capture-wjn6q      nba-odds-capture-976sz
+  inicio (creación)       2026-10-28T22:40:00Z        2026-10-29T01:40:00Z
+                          (16:40 CDMX)                (19:40 CDMX del 28)
+  exit                    0 (exit(0), 1 succeeded)    0 (exit(0), 1 succeeded)
+  generación / imagen     6 / digest c2fdde58...      6 / digest c2fdde58...
+                          (= ingest-job:v15)          (= ingest-job:v15)
+  créditos antes          used=96 remaining=404       used=99 remaining=401
+  créditos después        used=99 remaining=401       used=102 remaining=398
+  eventos de la API       18                          18
+  emparejados / sin match 18 / 0                      8 / 0
+  iniciados omitidos      0                           10
+  MERGE (log)             42 filas                    14 filas
+  Cobertura D-ODDS-7      42 spread, 42 total de 42   14 spread, 14 total de 14
+
+Filas escritas por cada captura (market_odds, por game_date):
+  evening 22:40:16Z  2026-10-28 12 eventos 36 filas | 2026-10-29 1 (MEM@POR)
+                     | 2026-12-25 5 eventos 5 filas  -> 42
+  late    01:40:14Z  2026-10-28 1 evento 3 filas (LAL@LAC) | 2026-10-29 2
+                     eventos 6 filas (MEM@POR, SAC@NOP) | 2026-12-25 5
+                     eventos 5 filas -> 14
+  Todas emparejadas, con spread y total; 0 spreads asimétricos.
+
+MÉTRICA QUE DECIDE (snapshot evening o late del mismo día, posterior al
+publish de las 19:00:16Z y anterior al commence_time):
+  partido   commence  evening 22:40:16Z  late 01:40:14Z     proxy de cierre
+  MIA@ATL   23:10Z    sí                 no (fuera de API)  evening, 0.50 h
+  WAS@CLE   23:10Z    sí                 omitido            evening, 0.50 h
+  CHA@DET   23:10Z    sí                 omitido            evening, 0.50 h
+  PHI@IND   23:10Z    sí                 omitido            evening, 0.50 h
+  ORL@TOR   23:40Z    sí                 omitido            evening, 1.00 h
+  NYK@CHI   00:10Z    sí                 omitido            evening, 1.50 h
+  HOU@MIL   00:10Z    sí                 omitido            evening, 1.50 h
+  GSW@MIN   00:10Z    sí                 omitido            evening, 1.50 h
+  DEN@NOP   00:10Z    sí                 omitido            evening, 1.50 h
+  SAS@UTA   01:10Z    sí                 omitido            evening, 2.50 h
+  OKC@DAL   01:40Z    sí                 omitido (>=)       evening, 3.00 h
+  LAL@LAC   02:40Z    sí                 sí                 late, 1.00 h
+  (commence_time = el guardado en la tabla; proxy = regla (1) de D-ODDS-8,
+  último snapshot por capture_ts con capture_ts < commence_time)
+  RESULTADO: 12 de 12 con evening del mismo día; late solo LAL@LAC; OKC@DAL
+  omitido en late por la regla >= (log: "commence 2026-10-29 01:40Z <=
+  captura 01:40Z"), caso límite registrado, no hallazgo. Con el horario
+  viejo (evening 23:45Z) habrían sido 7 de 12; el proxy más alejado del
+  tipoff queda en 3.00 h (OKC@DAL), contra las ~20 h de la late de la
+  noche anterior que hacía de proxy en la tabla de D-ODDS-8.
+
+INVARIANTE Y DEGRADACIÓN: toda la tabla, 730 filas, 0 con capture_ts >=
+commence_time; 15 con commence_time NULL (las mismas 5 x 3 del 2026-12-25
+del 4-oct ya registradas); 19 'manual'; 0 sin match. Ni WARNING de 400
+créditos ni "DEGRADACION DECLARADA" en los logs de las dos capturas.
+
+CONTRA LA EXPECTATIVA: las cuatro se cumplen (exit 0, generación 6 con v15;
+créditos 99 y 102 exactos; 12/12 evening, late solo LAL@LAC, OKC@DAL
+omitido; tres mercados al 100% de las filas emparejadas, 0 post-tipoff,
+degradación no activada).
+
+HALLAZGOS (no cambian el veredicto):
+1. MIA@ATL NO estaba en la respuesta de la API a las 01:40Z: ni entre los
+   10 omitidos ni entre los 8 emparejados (10 + 8 = 18). Empezó a las
+   23:10Z, así que a 2.5 h del salto lo más probable es que ya hubiera
+   terminado y la API deje de listar los eventos acabados. Su fila late
+   sigue siendo la de las 03:15Z del 28 (la noche anterior), que la regla
+   (1) ya descarta como proxy porque evening es posterior.
+2. EL commence_time DE LA API SE MUEVE TRAS EL SALTO: la late registró los
+   omitidos con commence 23:11Z, 23:13Z, 00:11Z y 01:15Z, mientras la tabla
+   guarda 23:10Z, 00:10Z y 01:10Z (los de la evening, última escritura de
+   esas filas). Para los eventos ya empezados, el commence de la API parece
+   pasar a la hora real del salto. El invariante no se afecta (cada
+   escritura compara contra el commence del momento de la captura), pero
+   el commence_time guardado es el de la última captura previa, no la hora
+   real de salto. Mismo caso que el de BOS@DET del día cero (D-PRE-6).
+3. HORIZONTE DE LISTADO: el paso 3 encontró 0 partidos del 10-29 a las
+   ~20:28Z del 28; a las 22:40Z ya había 1 (MEM@POR) y a las 01:40Z 2
+   (MEM@POR, SAC@NOP). La API empieza a listar los partidos del día
+   siguiente durante la noche ET anterior, así que la late del día previo
+   puede volver a escribir filas de algunos de ellos.
+
 ## D-PO-0 (2026-10-28): inventario para playoffs en sombra
 
 Inventario de solo lectura (15:14-15:25 CDMX) para preparar D-PO-1
@@ -6946,3 +7027,70 @@ DECISIONES POST-DEPLOY (Antonio, 2026-10-29):
    propio: entra en el siguiente deploy de predictions-api que haya, con su
    test. Hasta entonces, la cabecera "📊 Semana 2-8 nov: muestra
    insuficiente" sigue siendo ESPERADA en los dry-runs con ?date=2026-11-12.
+
+VERIFICACIÓN EN VIVO 2026-10-29 (solo lectura, 13:47 CDMX, fuera de la
+franja): primera publicación autónoma servida por v22 (dormida).
+
+1. CADENA (Cloud Logging, literal):
+     nba-warmup-daily   AttemptStarted 18:58:07Z  AttemptFinished 18:58:46Z  200
+     nba-publish-daily  AttemptStarted 19:00:05Z  AttemptFinished 19:00:55Z  200
+     n8n                POST webhook 19:00:02Z  200  46.30 s
+     predictions-api    GET /predictions/today 19:00:02Z  200  44.50 s
+                        revisión predictions-api-00022-mek
+   La instancia de la API arrancó en frío a las 19:00:03Z (el warmup
+   despierta n8n, no la API) y quedó lista a las 19:00:15Z. 44.5 s está
+   dentro del rango medido en la ventana (37.7-90.2 s) y lejos del umbral
+   de ~150 s. La ejecución de n8n no se ve en Cloud Logging; su evidencia
+   es el 200 del webhook con 46.3 s, compatible con la cadena completa.
+2. predictions_log, servida de record (predicted_at 19:00:44Z = 13:00:44
+   CDMX): 3 filas, served_by predictions-api-00022-mek, model_version
+   v1_logistic_bclean_2026-10-24@9f1d38ad... (el próximo reentrenamiento
+   por cadencia es el 10-31). Ausencias aplicadas en 5 de 6 lados:
+     CLE@ATL  p_home 0.581  home [1631243,1643539]  away [1631215,1641772]
+     SAC@NOP  p_home 0.642  home [1642274]  away [1642928,1631099,1642951,
+                                                  1642875,1627732]
+     MEM@POR  p_home 0.849  home [1631101]  away []
+   MEM no tiene filas de jugador para el 29 en el PDF (entregó sin bajas);
+   ningún equipo del día en NYS (los 18 NYS son del 10-30). Las 9 filas
+   con game_date 10-29 de los dry-runs (04:05Z y 04:09Z, 22:05-22:09 CDMX
+   del 28) quedan fuera por la regla de record.
+3. player_predictions_log, servida de record: 12 filas (6 rank 1 + 6 rank
+   2), todas de 00022-mek. Las 7 columnas nuevas (pts_line, split_mate_id,
+   split_mate_name, split_n_with, split_pts_with, split_n_without,
+   split_pts_without) son NULL en las 12. pts_median guarda el centro C3
+   de régimen (no entero: 20.21, 26.49...) y pts_min/pts_max el [mín, máx]
+   de R0, también en las dos líneas de ventana corta (Darius Acuff Jr. y
+   Cameron Boozer, 4 jugados), como manda el régimen.
+4. MENSAJES: el texto literal NO es recuperable desde los registros. La
+   API no exporta el cuerpo de la respuesta ni sus INFO a Cloud Logging, y
+   n8n no registra sus ejecuciones ahí. Lo verificable con datos es el
+   modo: el 10-29 es el día 9 desde el 10-20, así que la regla de régimen
+   está activa y highlights_dprod2 es False por construcción (exige R1 y
+   fecha >= 2026-11-12). Por tanto: título de régimen, sin "80%", sin .5
+   (pts_line NULL en todas) y sin marcador (solo se calcula con D-PROD-2
+   activo). Además, la comparación simultánea del deploy (04:09Z) dio el
+   mensaje 2 de v22 idéntico byte a byte al de v21 para esta fecha. El
+   cotejo del texto publicado contra el canal (o Executions de n8n) queda
+   para Antonio.
+5. TRASPASADOS Y JUGADORES FUERA DE LA NBA: ninguno. Los 12 destacados
+   tienen entre 3 y 5 partidos de temporada regular 2026-27 con el equipo
+   publicado (último entre el 10-25 y el 10-28) y sus señales de
+   pretemporada son de ese mismo equipo; ninguno tiene fila ni señal con
+   otro equipo en 2026-27. James Harden sale en CLE: 4 partidos de
+   2026-27 con CLE y 3 señales de pretemporada con CLE.
+
+HALLAZGO — NOMBRE CON EL APELLIDO PRIMERO, SIN MATCH. El PDF de las
+03_00PM trae "Yang,Hansen" (POR), que el parser invierte a "Hansen Yang",
+y el catálogo players lo tiene como "Yang Hansen" (player_id 1642905).
+Resultado literal en los logs de 00022-mek: "Nombre sin match en el
+índice: 'Yang,Hansen' (normalizado: 'hansen yang')". Hoy su estatus era
+Available, así que no cambia ni el modelo (solo cuenta Out) ni los
+destacados. Pero el fallo es latente: el día que figure Out, su baja no
+entrará en availability_diff ni en la línea de bajas de POR, y si fuera
+candidato a destacado el filtro de estatus no lo vería. Es la misma
+familia que el normalizador de equipos de D-PRE-4 (nombres que la
+inversión "Apellido, Nombre" no cubre). No corregido: es cambio a
+producción durante el congelamiento y requiere el adelante de Antonio.
+El resto del PDF cuadra: 36 filas del parser = 36 líneas con nombre,
+guarda sin disparar, 0 equipos sin resolver, 0 equipos fuera de su
+matchup.

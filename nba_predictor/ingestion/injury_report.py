@@ -367,14 +367,23 @@ _NOT_YET_PAT = re.compile(r"NOT\s*YET\s*SUBMITTED|NOTYET", re.I)
 # El grupo (?:\s+(?:Jr\.|II|III|IV|V|Sr\.)) captura sufijos después de un espacio,
 # para distinguir "Butler III" (correcto) de "ButlerIII" (comprimido, fix a).
 # El último grupo incluye '.' para capturar iniciales como "T.J." o "J.R.".
+# El prefijo opcional en minúscula admite apellidos con partícula ("deLarrea",
+# "daSilva"): sin él, la búsqueda empezaba en la primera mayúscula y entregaba
+# "Larrea,Sergio", que no resuelve contra "Sergio de Larrea" (2026-10-29).
 _PLAYER_PAT = re.compile(
-    r"([A-Z][a-zA-Z'\-\.]+(?:\s+(?:Jr\.|II|III|IV|V|Sr\.))?,\s*[A-Z][a-zA-Z'\-\.]+)"
+    r"((?:[a-z]{1,3}(?=[A-Z]))?[A-Z][a-zA-Z'\-\.]+(?:\s+(?:Jr\.|II|III|IV|V|Sr\.))?,"
+    r"\s*[A-Z][a-zA-Z'\-\.]+)"
 )
 
 # Fix (a): sufijo romano comprimido sin espacio — "ButlerIII," → "Butler III,"
 # Se aplica ANTES del PLAYER_PAT para garantizar que el matching sea correcto y
 # que la inversión PDF→canónico dé "Jimmy Butler III" (matchable en el NameIndex).
 _SUFFIX_COMPRESS_PAT = re.compile(r"([a-z])(II|III|IV|V|Jr\.?|Sr\.?)(?=[,\s])")
+
+# Sufijo ENTRE comas: "Udeh,Jr.,Ernest" (primer caso, 2026-27; el catálogo lo
+# escribe "Ernest Udeh, Jr."). Se lleva a la forma de siempre, "Udeh Jr.,Ernest",
+# ANTES del PLAYER_PAT, que si no cortaba en "Udeh,Jr." y perdía el nombre.
+_SUFFIX_AFTER_COMMA_PAT = re.compile(r",\s*(Jr\.|Sr\.|II|III|IV|V)\s*,")
 
 # Categorías de razón conocidas. Se usa para distinguir texto de razón de nombre de
 # equipo cuando aparece como prefijo de una línea con jugador embebido (ver player_m
@@ -731,7 +740,8 @@ def parse_pdf(pdf_bytes: bytes) -> tuple[list[InjuryRow], list[NysEntry]]:
 
                 # Fix (a): sufijos romanos comprimidos ("ButlerIII") en player col
                 raw_player_text = " ".join(w["text"] for w in player_words).strip()
-                player_text = _SUFFIX_COMPRESS_PAT.sub(r"\1 \2", raw_player_text)
+                player_text = _SUFFIX_AFTER_COMMA_PAT.sub(r" \1,", raw_player_text)
+                player_text = _SUFFIX_COMPRESS_PAT.sub(r"\1 \2", player_text)
                 player_m = _PLAYER_PAT.search(player_text)
 
                 has_valid_status = bool(_STATUS_PAT.search(status_text))
@@ -854,23 +864,49 @@ def _invert_pdf_name(pdf_name: str) -> str:
 
     Aplica fix (a) interno: "ButlerIII, Jimmy" → "Butler III, Jimmy" → "Jimmy Butler III".
     """
-    # Fix (a) a nivel de nombre individual (por si el parse_pdf no lo vio)
-    fixed = _SUFFIX_COMPRESS_PAT.sub(r"\1 \2", pdf_name)
-    parts = [p.strip() for p in fixed.split(",", 1)]
-    if len(parts) == 2:
+    parts = _split_pdf_name(pdf_name)
+    if parts:
         return f"{parts[1]} {parts[0]}"
     return pdf_name
+
+
+def _pdf_order_name(pdf_name: str) -> str:
+    """"Apellido [Sufijo], Nombre" → "Apellido [Sufijo] Nombre" (orden del PDF).
+
+    Es el orden en que el catálogo escribe a los jugadores con el apellido
+    primero ("Yang Hansen"), que la inversión convierte en "Hansen Yang".
+    """
+    parts = _split_pdf_name(pdf_name)
+    if parts:
+        return f"{parts[0]} {parts[1]}"
+    return pdf_name
+
+
+def _split_pdf_name(pdf_name: str) -> tuple[str, str] | None:
+    """(apellido [sufijo], nombre) de un nombre del PDF, o None si no trae coma."""
+    # Fix (a) y sufijo entre comas a nivel de nombre individual (por si el
+    # parse_pdf no los vio).
+    fixed = _SUFFIX_AFTER_COMMA_PAT.sub(r" \1,", pdf_name)
+    fixed = _SUFFIX_COMPRESS_PAT.sub(r"\1 \2", fixed)
+    parts = [p.strip() for p in fixed.split(",", 1)]
+    if len(parts) == 2:
+        return parts[0], parts[1]
+    return None
 
 
 class NameIndex:
     """Mapa nombre-normalizado → player_id para matching de nombres del PDF.
 
-    Cascada de matching (fail-fast conservador):
-    1. Invertir "Apellido, Nombre" → "Nombre Apellido".
+    Cascada de matching (fail-fast conservador), aplicada a DOS órdenes:
+    1. Invertir "Apellido, Nombre" → "Nombre Apellido" (orden habitual del
+       catálogo) y, aparte, el orden del PDF "Apellido Nombre" (catálogo con
+       el apellido primero, como "Yang Hansen").
     2. Normalizar: ASCII, minúsculas, sin puntuación, sufijos romanos eliminados.
     3. Lookup exacto → si único match → devuelve player_id.
     4. Si no hay match: prueba con sufijo conservado como desempate.
-    5. Si aún no hay match o es ambiguo → WARNING + None.
+    5. Gana el orden invertido; el del PDF solo rescata un nombre que el
+       invertido no resolvió. Si los dos órdenes resuelven a jugadores
+       DISTINTOS, o el resultado es ambiguo → WARNING + None.
 
     Un match equivocado es peor que un miss: contaminaría availability_diff
     del jugador equivocado. Por eso nunca se usa matching fuzzy agresivo.
@@ -908,35 +944,57 @@ class NameIndex:
             Loggea WARNING si no hay match o si es ambiguo.
         """
         inverted = _invert_pdf_name(pdf_name)
-        norm = _normalize_name(inverted)
+        pid_inv, cand_inv = self._resolve(inverted)
 
-        matches = self._by_norm.get(norm, [])
-        if len(matches) == 1:
-            return matches[0]
+        pdf_order = _pdf_order_name(pdf_name)
+        pid_pdf, cand_pdf = (
+            self._resolve(pdf_order) if pdf_order != inverted else (None, [])
+        )
 
-        if len(matches) == 0:
-            # Intento con sufijo conservado (edge case: dos jugadores con mismo nombre base)
-            norm_ws = _normalize_name_with_suffix(inverted)
-            ws_matches = self._by_norm_with_suffix.get(norm_ws, [])
-            if len(ws_matches) == 1:
-                return ws_matches[0]
+        if pid_inv is not None and pid_pdf is not None and pid_inv != pid_pdf:
             _log.warning(
-                "Nombre sin match en el índice: %r (normalizado: %r)",
-                pdf_name, norm,
+                "Nombre ambiguo por orden: %r → %d (orden invertido) vs %d (orden del PDF)",
+                pdf_name, pid_inv, pid_pdf,
             )
             return None
-
-        # Múltiples candidatos — intento desempate con sufijo
-        norm_ws = _normalize_name_with_suffix(inverted)
-        ws_matches = self._by_norm_with_suffix.get(norm_ws, [])
-        if len(ws_matches) == 1:
-            return ws_matches[0]
-
+        if pid_inv is not None:
+            return pid_inv
+        if cand_inv:
+            # Ambiguo en el orden invertido: el otro orden no lo desempata.
+            _log.warning(
+                "Nombre ambiguo: %r → %d candidatos: %s",
+                pdf_name, len(cand_inv), cand_inv[:5],
+            )
+            return None
+        if pid_pdf is not None:
+            return pid_pdf
+        if cand_pdf:
+            _log.warning(
+                "Nombre ambiguo: %r → %d candidatos: %s",
+                pdf_name, len(cand_pdf), cand_pdf[:5],
+            )
+            return None
         _log.warning(
-            "Nombre ambiguo: %r → %d candidatos: %s",
-            pdf_name, len(matches), matches[:5],
+            "Nombre sin match en el índice: %r (normalizado: %r)",
+            pdf_name, _normalize_name(inverted),
         )
         return None
+
+    def _resolve(self, name: str) -> tuple[int | None, list[int]]:
+        """Un orden de nombre por la cascada: (player_id único, candidatos ambiguos).
+
+        (pid, []) = match único; (None, [a, b, ...]) = ambiguo sin desempate;
+        (None, []) = sin match.
+        """
+        matches = self._by_norm.get(_normalize_name(name), [])
+        if len(matches) == 1:
+            return matches[0], []
+        # Sin match, o varios candidatos: desempate con el sufijo conservado
+        # (edge case: dos jugadores con el mismo nombre base).
+        ws_matches = self._by_norm_with_suffix.get(_normalize_name_with_suffix(name), [])
+        if len(ws_matches) == 1:
+            return ws_matches[0], []
+        return None, list(matches)
 
 
 # ---------------------------------------------------------------------------

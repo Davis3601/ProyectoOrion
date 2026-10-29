@@ -25,11 +25,13 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from nba_predictor.ingestion.future_schedule import ScheduledGame
     from nba_predictor.storage.base import DataStore
 
@@ -388,6 +390,10 @@ def build_daily_predictions(
         season=season,
         tricode_by_tid=_tricode_map(teams_df),
         extra=extra,
+        # Calendario real solo si el schedule es el del CDN; con un schedule
+        # inyectado (tests) la regla del lunes usa lo jugado.
+        calendar_fn=(None if scheduled_games is not None
+                     else (lambda desde, hasta: _season_calendar(season, desde, hasta))),
     )
     # Best-effort también aquí: cualquier retorno no esperado = sin modo (título previo).
     modo_destacados, previa_destacados = destacados if destacados else (None, None)
@@ -999,8 +1005,12 @@ def _attach_highlights(
     extra: dict[str, Any] | None = None,
     force_mode: str | None = None,
     force_dprod2: bool | None = None,
+    calendar_fn: "Callable[[date, date], set[date]] | None" = None,
 ) -> tuple[str | None, str | None]:
     """Rellena players / players_data_available de cada partido, in situ.
+
+    calendar_fn(desde, hasta) da las fechas con partidos 002 programados; la
+    usa la regla del lunes del marcador (ver _dias_con_partidos).
 
     D-PRE-11: devuelve (modo, temporada anterior) — modo "regimen" los primeros
     21 días desde el primer partido 002 de la temporada en `games` (si aún no
@@ -1092,7 +1102,8 @@ def _attach_highlights(
         extra["scoreboard"] = None
         if dprod2:
             extra["scoreboard"] = _weekly_scoreboard(
-                store, target_date, all_games, hist_pgs, tricode_by_tid or {}, inicio)
+                store, target_date, all_games, hist_pgs, tricode_by_tid or {}, inicio,
+                calendar_fn=calendar_fn)
 
     roster_signals = None
     try:
@@ -1145,6 +1156,7 @@ def _weekly_scoreboard(
     hist_pgs: Any,
     tricode_by_tid: dict[int, str],
     season_start: date,
+    calendar_fn: "Callable[[date, date], set[date]] | None" = None,
 ) -> str | None:
     """Cabecera del marcador semanal (D-PROD-2), o None si hoy no toca.
 
@@ -1154,9 +1166,8 @@ def _weekly_scoreboard(
     """
     from nba_predictor.api import weekly_scoreboard as ws
 
-    regular = all_games[all_games["game_id"].astype(str).str.startswith("002")]
-    jugadas = {d.date() for d in regular["game_date"]}
-    if not ws.should_publish(target_date, jugadas):
+    if not ws.should_publish(target_date, _dias_con_partidos(
+            target_date, all_games, calendar_fn)):
         return None
     ini, fin = ws.closed_week(target_date)
     try:
@@ -1174,6 +1185,48 @@ def _weekly_scoreboard(
     linea = ws.render(ini, fin, counts)
     _log.info("Marcador semanal: %s", linea)
     return linea
+
+
+def _dias_con_partidos(
+    target_date: date,
+    all_games: Any,
+    calendar_fn: "Callable[[date, date], set[date]] | None",
+) -> set[date]:
+    """Días de la semana de target_date (lunes..víspera) con partidos 002.
+
+    Fuente: el CALENDARIO de la temporada (calendar_fn), no lo jugado. Con lo
+    jugado (tabla games), un día de partidos aún no ingestado —una fecha
+    forzada al futuro en un dry-run, o una ingesta que falló— parecía sin
+    partidos y el marcador salía un día que no tocaba (hallazgo 4 de D-PROD-2).
+
+    El lunes no consulta nada: should_publish lo publica siempre. Sin
+    calendar_fn (tests, calendario inyectado) o si el calendario falla, se usa
+    lo jugado, con WARNING en el segundo caso: el marcador es best-effort y lo
+    jugado era la regla vigente hasta este fix.
+    """
+    lunes = target_date - timedelta(days=target_date.weekday())
+    if target_date == lunes:
+        return set()
+    if calendar_fn is not None:
+        try:
+            return calendar_fn(lunes, target_date - timedelta(days=1))
+        except Exception as exc:
+            _log.warning("Calendario de la semana no disponible (se usa lo jugado): %s", exc)
+    regular = all_games[all_games["game_id"].astype(str).str.startswith("002")]
+    return {d.date() for d in regular["game_date"]}
+
+
+def _season_calendar(season: str, desde: date, hasta: date) -> set[date]:
+    """Fechas con partidos 002 programados entre desde y hasta (incluidos).
+
+    Mismo lector del schedule CDN que el resto del endpoint, con los partidos
+    finalizados incluidos: es la lista de días con partido, no la de pendientes.
+    """
+    from nba_predictor.ingestion.future_schedule import fetch_future_schedule
+
+    return {g.game_date
+            for g in fetch_future_schedule(season, from_date=desde, include_finished=True)
+            if g.game_date <= hasta}
 
 
 def _predict_one(

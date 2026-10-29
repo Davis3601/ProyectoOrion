@@ -59,9 +59,15 @@ def fetch_future_schedule(
     from_date: date | None = None,
     *,
     cdn_client=None,
+    include_finished: bool = False,
 ) -> list[ScheduledGame]:
     """
     Devuelve los partidos programados (no finalizados) de una temporada.
+
+    include_finished=True incluye también los finalizados (gameStatus 3): es el
+    CALENDARIO de temporada regular, no la lista de lo que falta por jugar. Lo
+    usa el marcador semanal (D-PROD-2) para saber qué días de la semana tenían
+    partidos programados, jugados o no, sin depender de lo ya ingestado.
 
     Consulta el schedule CDN (dual-URL con fallback S3). No persiste nada —
     trabaja totalmente en memoria (Decisión 1).
@@ -114,7 +120,7 @@ def fetch_future_schedule(
             if not str(g.get("gameId", "")).startswith("002"):
                 continue
             # Excluir partidos finalizados; 1=programado y 2=en curso se incluyen.
-            if g.get("gameStatus") == _STATUS_FINISHED:
+            if g.get("gameStatus") == _STATUS_FINISHED and not include_finished:
                 continue
 
             raw_date = g.get("gameDateEst", "")

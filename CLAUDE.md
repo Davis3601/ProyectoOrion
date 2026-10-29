@@ -5203,6 +5203,26 @@ CONGELAMIENTO: reiniciado desde predictions-api v21 (predictions-api-00021-vd8)
    canal todos los días, del 2026-10-20 al 2026-10-26. Gate operativo (a)
    en lo que va de la ventana (desde el 21): 6 de 6.
 
+[REPUESTO 2026-10-29] Lista cerrada de limitaciones declaradas (cláusula 6
+de la adjudicación del 2026-10-26, no transcrita en su momento):
+  (a) traspasado o movido a mitad de temporada sin observación con el
+      equipo nuevo (D-PRE-6b);
+  (b) jugador con observación esta temporada que después es cortado o
+      deja de jugar (D-PRE-10 reduce pero no elimina este caso);
+  (c) primer partido regular de cada equipo sin señal de pretemporada
+      para algún jugador (D-PRE-8, cobertura 82.9%);
+  (d) [ya registrado hoy] nombre del PDF sin match en el catálogo,
+      omitido con WARNING (declarado en 13e-1).
+Nota: la cláusula 5 de esa adjudicación dice que lo no declarado antes
+de publicarse no se acoge a la limitación; esta lista es la referencia
+desde el 2026-10-26, con el inciso (d) añadido el 2026-10-29.
+[NOTA DE TRANSCRIPCIÓN, de Code: el inciso (d) completo, con "desde v23
+resuelven los tres patrones conocidos; pendiente declararlo en el
+mensaje", está en el ADDENDUM del bloque "FIX DE NOMBRES + MARCADOR
+CONTRA CALENDARIO — RESULTADO (2026-10-29)". Las cláusulas 5 y 6 de la
+adjudicación del 2026-10-26 tampoco están transcritas arriba: el punto 1
+de este bloque recoge su sustancia, no su numeración.]
+
 [COMPLEMENTO D-PRE-11b (2026-10-27, 12:20 CDMX), de Code. El encargo del
 chat de diseño de hoy pedía este deploy con el planeador desactualizado; su
 paso 0 preveía este caso ("si ya sirve v21, salta al paso 3"). Verificación
@@ -7244,3 +7264,37 @@ ROLLBACK disponible: predictions-api:v22 (revisión 00022-mek).
 CONGELAMIENTO: reiniciado desde predictions-api v23 (predictions-api-00024-quq)
 / ingest-job v14 (generación 11, sin cambios) / odds-capture v15 (generación
 6, sin cambios).
+
+ADDENDUM (Antonio, 2026-10-29) — tres registros:
+
+1. LISTA CERRADA DE LIMITACIONES (enmienda del gate b, 2026-10-26), punto (d),
+   transcrito:
+   (d) "nombre del PDF sin match en el catálogo, omitido con WARNING
+       (declarado en 13e-1); desde v23 resuelven los tres patrones conocidos;
+       pendiente declararlo en el mensaje".
+   Resuelve la nota de transcripción de arriba: el "punto (d)" de la
+   adjudicación es este.
+   [NOTA DE TRANSCRIPCIÓN, de Code: los puntos (a), (b) y (c) de esa lista NO
+   están en este documento. El bloque del 2026-10-26 ("ADJUDICACIONES DE
+   PENDIENTES", punto 1) adjudica que el mensaje 2 no computa para el gate
+   (b), pero no trae una lista con incisos. Se registra el (d) solo, sin
+   inventar los anteriores; la lista completa queda pendiente de transcribir
+   desde el chat de diseño (deuda documental, misma familia que el lag de
+   D-ODDS).] [RESUELTO 2026-10-29: lista repuesta completa, (a) a (d), bajo
+   "ADJUDICACIONES DE PENDIENTES (2026-10-26)".]
+
+2. RECETA DE DEPLOY DORMIDO, enmienda al paso (c) (DECISIONES POST-DEPLOY de
+   D-PROD-2): la comparación byte a byte es ESTRICTA sobre message y
+   players_message, sin excepciones. Sobre data se compara con los
+   TIMESTAMPS NORMALIZADOS: lecturas de reloj que cada petición hace por su
+   cuenta (como "hora ET actual (2026-10-29 17:09 ET)" dentro de
+   feed_down_reason) se sustituyen por un marcador antes de comparar, y
+   cualquier otra diferencia en data se trata como diferencia. Origen: la
+   comparación de v23 con ?date=2026-10-30, cuya única diferencia fue ese
+   minuto de reloj (17:08 contra 17:09 ET).
+
+3. PENDIENTES DEL PRÓXIMO DEPLOY de predictions-api, se añade: logging con
+   SEVERIDAD REAL para los WARNING del feed. Hoy salen por stderr como texto
+   y Cloud Logging los guarda sin severidad, así que un filtro
+   severity>=WARNING no los encuentra (post-mortem de v23). Se suma a
+   "declarar en el mensaje las bajas Out que no resuelvan".

@@ -7094,3 +7094,153 @@ producción durante el congelamiento y requiere el adelante de Antonio.
 El resto del PDF cuadra: 36 filas del parser = 36 líneas con nombre,
 guarda sin disparar, 0 equipos sin resolver, 0 equipos fuera de su
 matchup.
+
+## FIX DE NOMBRES + MARCADOR CONTRA CALENDARIO — RESULTADO (2026-10-29): v23
+EN PRODUCCIÓN. Congelamiento reiniciado
+
+PROCESO: adelante de Antonio para el fix y el deploy (2026-10-29), con el
+hash. Commit 3a2a661, verificado HEAD == 3a2a661 con el árbol limpio antes del
+build. Tag de imagen v23, el siguiente libre. Tag del commit: api-v23. Todo
+fuera de la franja 12:50-13:30 CDMX (15:04 a 15:11 CDMX). Primer deploy con
+la RECETA DE DEPLOY DORMIDO adoptada como procedimiento.
+
+INVENTARIO PREVIO (solo lectura): PDFs publish del 2026-10-20 al 10-29 (los
+cortes 03_00PM), 513 filas de la fecha de cada PDF, mismo camino que el
+endpoint (parse_pdf, resolve_team_id, NameIndex sobre la tabla players).
+Tres nombres distintos sin match, los TRES existentes en el catálogo; ningún
+novato sin fila ni two-way fuera del catálogo:
+  nombre que entregaba el parser  equipo  estatus    veces  catálogo
+  Yang,Hansen                     POR     Available  x1     1642905 'Yang Hansen'
+  Larrea,Sergio                   DAL     Out        x1     1643547 'Sergio de Larrea'
+  Udeh,Jr.                        CLE     Out        x3     1643640 'Ernest Udeh, Jr.'
+Texto literal del PDF (2026-10-28_03_00PM): "deLarrea,Sergio Out
+Injury/Illness-RightKneeSprain" y "Udeh,Jr.,Ernest Out GLeague-Two-Way". Solo
+el primero era del NameIndex (el catálogo escribe el apellido primero); los
+otros dos los recortaba el PARSER antes de llegar al índice. Formas en todo el
+corpus GemBox (1 002 PDFs): sufijo entre comas solo "Udeh,Jr.,Ernest" (15
+apariciones, todas de 2026-27); partícula en minúscula "daSilva,Tristan"
+(21, histórico) y "deLarrea,Sergio" (4, 2026-27).
+
+FIX (commit 3a2a661):
+(a) NameIndex: si el orden invertido ("Hansen Yang") no resuelve, se prueba el
+    orden del PDF ("Yang Hansen") por la misma cascada. Gana el invertido; el
+    del PDF solo rescata. Dos jugadores distintos según el orden, o ambiguo =
+    None con WARNING, como hasta ahora.
+(b) Parser, DESVIACIÓN DECLARADA del alcance (el encargo pedía el fix en el
+    NameIndex; sin tocar el parser, dos de los tres nombres seguían sin
+    resolver): _PLAYER_PAT admite una partícula en minúscula antes del
+    apellido, y un sufijo entre comas se reescribe a la forma de siempre
+    ("Udeh,Jr.,Ernest" -> "Udeh Jr.,Ernest") antes del patrón, igual que el
+    fix (a) de 13e-1. Radio medido sobre los 1 002 PDFs GemBox, antes y
+    después: mismo número de filas en todos, CERO filas con equipo, estatus o
+    fecha distintos, y 40 filas con nombre distinto, solo las buscadas:
+    Larrea->deLarrea x4, Silva->daSilva x21, "Udeh,Jr."->"Udeh Jr.,Ernest"
+    x15. Inventario repetido con el código nuevo: 0 sin match en las 513.
+(c) Marcador (fix pendiente de D-PROD-2): la regla del lunes se evalúa contra
+    el CALENDARIO (fetch_future_schedule con include_finished, aditivo y
+    False por defecto), no contra lo jugado. El lunes no consulta nada; si el
+    calendario falla, vuelve a lo jugado con WARNING; con schedule inyectado
+    (tests) usa lo jugado. Una llamada extra al CDN, solo de martes a domingo
+    con D-PROD-2 activo.
+Tests: 23 nuevos en tests/test_name_matching_orden.py, con los ids reales de
+los cuatro jugadores; ningún test existente editado. Suite 1317 passed, 15
+deselected (1294 + 23). Ruff: los 2 avisos de injury_report.py (field,
+row_texts) ya estaban en HEAD; ninguno nuevo.
+
+DEPLOY: build d1644ab6 (2M20S), imagen predictions-api:v23, digest
+sha256:da65abfbeabc187a715cf5c2d1b2e015d1e26f360c5687a940c4e06a2046f54a.
+Revisión predictions-api-00024-quq desplegada con --no-traffic
+--tag=v23canary. Tras la comparación: update-traffic 100% a 00024-quq y
+--remove-tags=v23canary (21:11:26Z). describe: 100% 00024-quq, imagen v23,
+1Gi, 1 CPU, predictions-api-sa, NBA_PREDICTOR_MODE=cloud (configuración
+heredada). Sin registros WARNING o peores de la revisión.
+
+COMPARACIÓN SIMULTÁNEA (disparos manuales de la ventana, fuera de la franja):
+  2026-10-29T21:08:49Z  ?date=2026-10-30  v22 200 en 73.7 s | v23 200 en 65.9 s
+      message IDÉNTICO byte a byte (635 caracteres); players_message IDÉNTICO
+      (2 484). Única diferencia en data: el minuto de reloj que cada
+      instancia escribe en feed_down_reason ("...hora ET actual (2026-10-29
+      17:09 ET)" contra "17:08 ET"), lectura del reloj de cada petición, no
+      código. LÍMITE: el 10-30 es fecha futura (0 sondas), así que esta
+      comparación NO ejercita el matching.
+  2026-10-29T21:10:23Z  ?date=2026-10-29  v22 200 en 29.5 s | v23 200 en 25.9 s
+      AÑADIDA Y DECLARADA para ejercitar el matching con el PDF real de hoy:
+      message IDÉNTICO (488), players_message IDÉNTICO (834), data sin una
+      sola diferencia. Logs de la misma llamada: v22 "Nombre sin match en el
+      índice: 'Yang,Hansen' (normalizado: 'hansen yang')" a las 21:10:27Z;
+      v23 ninguno. Yang estaba Available: el match nuevo no cambia ni el
+      modelo ni los destacados, como se esperaba.
+  Filas escritas: 10-30 -> 10 + 40 por revisión (predicted_at del 10-29 en
+  CDMX: fuera por fecha); 10-29 -> 3 + 12 por revisión a las 15:10 CDMX
+  (fuera de la franja: el record sigue siendo el cron de las 13:00:44).
+  Regla de la receta: ninguna diferencia en los mensajes -> tráfico a v23.
+
+POST-MORTEM (instancia del patrón de silencio).
+- QUÉ PASÓ: tres formas de nombre que la cascada no cubría (apellido primero
+  en el catálogo, partícula en minúscula, sufijo entre comas). Dos eran bajas
+  Out que no entraron en availability_diff ni en la línea de bajas del
+  mensaje 1: Udeh (CLE) el 24, 26 y 28-oct, y de Larrea (DAL) el 28-oct.
+- POR QUÉ FUE SILENCIOSO: el único rastro era un WARNING del NameIndex, que en
+  Cloud Logging sale como texto de stderr SIN severidad, así que ni un filtro
+  severity>=WARNING lo encuentra; el endpoint hacía `continue` y el partido
+  salía con su línea de bajas de aspecto completo. La guarda de cobertura
+  (D-PRE-3) cuenta filas leídas contra líneas con nombre y no puede verlo: el
+  parser SÍ leyó la fila, solo que con el nombre recortado.
+- CÓMO SE CAZÓ: la verificación en vivo del 29-oct, al leer los logs de la
+  revisión línea por línea (Yang), y el inventario pedido antes del fix, que
+  encontró los otros dos. Ningún test podía verlos: las fixtures de 13e-1 no
+  tienen ninguna de las tres formas.
+- IMPACTO, recalculado en sombra (abajo): nulo en CLE, -0.0125 en DAL el 28.
+- LECCIÓN: un fallo de match que solo deja un WARNING sin severidad es tan
+  silencioso como no tener log. Un fix de nombre se audita contra el
+  inventario completo de sin match, no contra el caso que lo destapó: el caso
+  visible (Yang, Available) era el único sin consecuencias.
+
+RECÁLCULO EN SOMBRA (solo lectura, sin tocar logs; script en el scratchpad,
+CloudDataStore explícito; compute_live_features recibe ese store en vez de la
+factory). Por partido: servida de record, estatus en el PDF publish con el
+parser nuevo, CONTROL = reproducción de la probabilidad registrada con las
+bajas aplicadas aquel día, y la misma con la baja omitida añadida. Mismo
+modelo del log (v1_logistic_bclean_2026-10-24):
+  fecha       partido  baja omitida     PDF publish        p_log   p_repro  p_sombra  delta
+  2026-10-24  BKN@CLE  Udeh (CLE, home) Udeh Jr.,Ernest Out 0.8011  0.8011   0.8011    +0.0000
+  2026-10-26  MIN@CLE  Udeh (CLE, home) Udeh Jr.,Ernest Out 0.5872  0.5872   0.5872    +0.0000
+  2026-10-28  WAS@CLE  Udeh (CLE, home) Udeh Jr.,Ernest Out 0.7521  0.7521   0.7521    +0.0000
+  2026-10-28  OKC@DAL  de Larrea (DAL,  deLarrea,Sergio Out 0.4559  0.4559   0.4434    -0.0125
+                       home)
+  (records servidos por 00017-9bs, 00020-99m y 00021-vd8, 13:01 CDMX)
+El control reproduce las cuatro probabilidades registradas a 4 decimales, así
+que el delta es atribuible solo a la baja. Udeh (two-way, en G League) no
+tenía minutos en la rotación reciente de CLE: su baja no mueve
+availability_diff. La de de Larrea baja la probabilidad de DAL en 1.25 pp.
+En el mensaje 1 sí faltó su nombre en la línea de bajas de esos días.
+
+ADJUDICACIÓN DE ANTONIO (2026-10-29), transcrita: "no computa para el gate
+(b), limitación declarada en 13e-1 antes del criterio; lista cerrada gana el
+punto (d). Contraargumento registrado."
+CONTRAARGUMENTO (Code, registrado como se pidió): 13e-2.5 prohíbe la
+degradación silenciosa, y D-PROD-1d prohibió por guarda el estado "nadie
+lesionado" de aspecto sano; publicar "Bajas DAL" sin una baja Out que el PDF
+listaba, sin declararlo, es esa categoría, y el discriminante de 13e-2.4
+("bug = contradice lo escrito en CLAUDE.md") la clasificaría como bug del
+mensaje 1. A favor de la adjudicación: el spike de 13e-1 declaró los fallos de
+matching por sufijos ("Jr., II, III confunden el parser") antes de congelar
+el criterio, y el efecto medido sobre la evidencia es una sola predicción
+movida 1.25 pp.
+[NOTA DE TRANSCRIPCIÓN, de Code: "punto (d)" se transcribe tal cual; el
+mensaje no dice a qué lista ni a qué inciso se refiere, y no se le asigna
+referente.]
+
+PENDIENTES (próximos deploys, sin fecha):
+- predictions-api: declarar en el mensaje las bajas Out que no resuelvan
+  (hoy un sin match sigue siendo solo un WARNING sin severidad y la baja se
+  pierde; con el inventario en 0, no hay ninguna).
+- ingest-job v16 con el parser nuevo: roster_signals usa el mismo parser y el
+  mismo NameIndex; hasta entonces sus señales de injury report siguen sin
+  estos tres nombres. nba-ingest-job sigue en v14 (generación 11).
+
+ROLLBACK disponible: predictions-api:v22 (revisión 00022-mek).
+
+CONGELAMIENTO: reiniciado desde predictions-api v23 (predictions-api-00024-quq)
+/ ingest-job v14 (generación 11, sin cambios) / odds-capture v15 (generación
+6, sin cambios).

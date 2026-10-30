@@ -7007,6 +7007,15 @@ futura); filas en ambos logs con served_by 00022-mek (excluidas por la regla
 de record). Cualquier "#", un 500, o una línea .5 en ventana corta = hallazgo
 inmediato. El primer split en vivo y el primer marcador real no se ensayan
 así (fecha futura sin PDF ni resultados): llegan con el 12-nov y el 16-nov.
+[NOTA 2026-10-30, de Code: desde v23 (00024-quq, 2026-10-29) la regla del
+lunes se evalúa contra el CALENDARIO, así que la cabecera "📊 Semana 2-8 nov"
+ya NO es esperada en estos dry-runs (el 2-8 nov tiene partidos programados);
+su AUSENCIA es lo correcto. Las filas llevan served_by de la revisión vigente,
+no 00022-mek.]
+
+TABLA DE DRY-RUNS (?date=2026-11-12, URL canónica, disparos manuales):
+  inicio (UTC)          revisión    status  latencia  partidos  dest.  con .5 / ventana 10  cortas  splits  marcador  "#"  mensaje 2  escalón       filas pred / jug
+  2026-10-30T07:11:47Z  00024-quq   200     48.0 s    4         16     16 / 16              0       0       ausente   0    1 076      1 (completo)  4 / 16
 
 PRE-REGISTRO EN VIVO:
 - 2026-11-10 y 11-11 (R1, antes de la activación): mensaje 2 con el título

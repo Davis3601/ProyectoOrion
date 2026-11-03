@@ -7779,3 +7779,57 @@ vigente en todo lo demás.
    confirmes o lo corrijas: "evaluación" = un día con partidos en que la
    ventana de las últimas 100 líneas evaluadas está completa. Un día sin
    partidos no es evaluación ni rompe la racha.
+
+CONFIRMACIÓN Y BUILD (Antonio, 2026-11-02; registrado 2026-11-03T05:15Z =
+23:15 CDMX del 2 de noviembre):
+- DEFINICIÓN DE EVALUACIÓN DEL MONITOR DE LA LÍNEA, CONFIRMADA: una
+  evaluación es un día con partidos en que la ventana de las últimas 100
+  líneas evaluadas está completa. Un día sin partidos no cuenta ni rompe la
+  racha. Además, mientras la ventana no se llene, el script reporta
+  "ventana incompleta, N/100" (campo `ventana` del monitor; el veredicto
+  sigue siendo "insuficiente"). Implementado en
+  scripts/seguimiento_destacados.py (monitor_linea) con 2 tests nuevos en
+  tests/test_dprod3.py: el conteo N/100 y que el campo desaparece con 100; y
+  que un día sin partidos entre dos días fuera da una racha de 2. Ningún test
+  existente editado. Suite 1365 passed, 15 deselected (1363 + 2). Ruff limpio.
+  El cambio va POSTERIOR al commit 2860736 y queda sin commitear; no entra en
+  la imagen (Dockerfile.api copia solo requirements.lock y nba_predictor/).
+- BUILD DE v24, desde el commit 2860736ae6b9cdf3f4eef27194cafe08c1540b28,
+  verificado HEAD == hash con el árbol limpio antes de lanzar: build
+  b70010d2-91fb-4129-ac4c-f0565c3e586b, SUCCESS en 1M46S (creado
+  2026-11-03T05:00:52Z), imagen
+  us-south1-docker.pkg.dev/predictorsnonprod/nba-predictor/predictions-api:v24,
+  digest sha256:2987722e2f67c37e19ea3bf05c2d3648b1c909b6d5a1857a2b131c6819b647d0
+  (confirmado con artifacts docker images describe). Tag v24 libre antes del
+  build (v1..v23 existentes). Fuera de la franja 12:50-13:30.
+- NO DESPLEGADO. Producción sigue al 100% en predictions-api-00024-quq (v23),
+  verificado con services describe tras el build. El tag de commit api-v24 se
+  pone después del deploy (orden commit -> build -> deploy -> tag).
+
+## D-EXP-14 (BORRADOR, no sellado): ¿el acierto reciente en la línea .5 predice
+el siguiente? (anexado 2026-11-03T05:2xZ = 2 de noviembre, noche CDMX)
+
+ESTADO: BORRADOR. No está sellado; no hay código ni corrida. Sellado y
+corrida: enero de 2027, DESPUÉS de adjudicar el criterio de comercialización.
+
+DISEÑO BASE: PENDIENTE DE TRANSCRIPCIÓN. Ver la nota de abajo.
+
+AJUSTES AL DISEÑO PROPUESTO (Antonio, 2026-11-02, transcritos tal cual):
+1. Una sola corrida sobre los seis folds, sin partición de desarrollo.
+2. Secundarios sin peso en la decisión: el 25% inferior por R10 y la media
+   de R10 del grupo seleccionado.
+3. Expectativa pre-escrita: Δ1 en [-1, +1] pp, Δ2 ≈ 0, inferior ≈ 50%.
+4. Bootstrap por jornada, 1 000 réplicas, semilla 42.
+5. Reportar, por fold, las filas que sobreviven al requisito de historial.
+
+[NOTA DE TRANSCRIPCIÓN (2026-11-03), de Code: el encargo pedía anexar "el
+diseño propuesto más estos ajustes". Ese diseño propuesto NO está en esta
+conversación ni en CLAUDE.md: se buscó en el documento y en el transcript de
+la sesión, y solo aparece la frase del encargo. Por eso se registran
+únicamente los ajustes y el calendario. No se reconstruyó el diseño a partir
+de ellos. Quedan sin definir aquí: población, definición exacta de R10, de
+Δ1 y Δ2, del "grupo seleccionado" y del requisito de historial, la puerta de
+decisión, y a qué se refiere "inferior" en la expectativa (se presume que es
+el 25% inferior por R10 del ajuste 2, sin confirmar). El diseño base se añade
+como continuación de este bloque cuando llegue, y en todo caso antes del
+sellado de enero.]

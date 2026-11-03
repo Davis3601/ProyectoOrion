@@ -388,3 +388,22 @@ def test_monitor_linea_alerta_antes_de_14_y_ok_en_banda():
     assert seg.monitor_linea(evs, (3,))["veredicto"] == "ALERTA"
     mitad = [_ev("2026-11-20", i, 2, linea_ok=i % 2 == 0) for i in range(100)]
     assert seg.monitor_linea(mitad)["veredicto"] == "ok"
+
+
+def test_monitor_linea_reporta_ventana_incompleta_hasta_llenarse():
+    """Definición confirmada el 2026-11-03: sin 100 líneas no hay evaluación, y el
+    script lo dice con el conteo; con 100 el campo desaparece."""
+    parcial = [_ev("2026-11-12", i, 1) for i in range(37)]
+    res = seg.monitor_linea(parcial)
+    assert res["veredicto"] == "insuficiente"
+    assert res["ventana"] == "ventana incompleta, 37/100"
+    assert "ventana" not in seg.monitor_linea([_ev("2026-11-12", i, 1) for i in range(100)])
+
+
+def test_monitor_linea_dia_sin_partidos_no_rompe_la_racha():
+    """Días fuera el 20 y el 22, sin partidos el 21: racha de 2, no de 1."""
+    evs = []
+    for k, dia in enumerate(["2026-11-20", "2026-11-22"]):
+        evs += [_ev(dia, k * 1000 + i, 1, linea_ok=False) for i in range(100)]
+    res = seg.monitor_linea(evs)
+    assert res["dias_fuera_seguidos"] == 2 and res["veredicto"] == "ALERTA"

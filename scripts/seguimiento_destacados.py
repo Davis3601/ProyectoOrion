@@ -191,7 +191,13 @@ def monitor_linea(evals: list[dict[str, Any]],
     evaluaciones se calcula el acierto de las ÚLTIMAS 100 hasta ese día; un día
     fuera de [40%, 60%] es "fuera". 14 días fuera SEGUIDOS (hasta el último) =
     REVERSIÓN declarada a la mediana; el último fuera sin llegar a 14 = ALERTA.
-    Con menos de 100 filas no hay veredicto.
+    Con menos de 100 filas no hay veredicto y se reporta "ventana incompleta,
+    N/100" hasta que se llene.
+
+    "Evaluación" (definición confirmada por Antonio el 2026-11-03): un día con
+    partidos en que la ventana de las últimas 100 está completa. Un día sin
+    partidos no es evaluación ni rompe la racha: la serie solo tiene días con
+    filas, así que un día vacío no entra en ella.
     """
     filas = sorted((e for e in evals if e["veredicto"] == "evaluado"
                     and _rank(e) in ranks and e.get("linea_ok") is not None),
@@ -206,6 +212,7 @@ def monitor_linea(evals: list[dict[str, Any]],
             serie.append((d, ac, not (LINEA_BANDA[0] <= ac <= LINEA_BANDA[1])))
     if not serie:
         res["veredicto"] = "insuficiente"
+        res["ventana"] = f"ventana incompleta, {len(filas)}/{MONITOR_N}"
         return res
     seguidos = 0
     for _, _, fuera in reversed(serie):

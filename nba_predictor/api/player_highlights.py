@@ -507,15 +507,21 @@ def build_game_highlights(
     per_team: int = HIGHLIGHTS_PER_TEAM,
     mode: str | None = None,
     dprod2: bool = False,
+    line_max_rank: int | None = None,
 ) -> list["PlayerHighlight"]:
-    """Top `per_team` por equipo (D-PRE-9: 2) como PlayerHighlight listos para formato.
+    """Top `per_team` por equipo (D-PRE-9: 2; D-PROD-3: 5) como PlayerHighlight.
 
-    Orden de salida: local rank 1, local rank 2, visitante rank 1, visitante
-    rank 2 — el formato agrupa por lado conservando este orden.
+    Orden de salida: local rank 1..N, visitante rank 1..N — el formato agrupa
+    por lado conservando este orden.
 
     Un equipo sin candidato publicable simplemente no aporta jugador; el otro
     sí. No se rellena el hueco con alguien que no cumple: el contrato dice top
     N POR EQUIPO, y un equipo con un solo candidato publica uno.
+
+    `line_max_rank` (D-PROD-3): la línea .5 solo hasta ese rank. D-EXP-13 midió
+    la línea por rank y la regla de contigüidad la dejó en los ranks 1 a 3; del
+    4 en adelante el centro publicado vuelve a ser la mediana entera. R1 no se
+    toca: cruzó en los cinco ranks. None = sin tope (comportamiento de D-PROD-2).
     """
     salida: list["PlayerHighlight"] = []
     for team_id, lado in ((home_team_id, "home"), (away_team_id, "away")):
@@ -534,6 +540,8 @@ def build_game_highlights(
             )
             continue
         for rank, c in enumerate(candidatos[:per_team], start=1):
+            if line_max_rank is not None and rank > line_max_rank and "pts_line" in c:
+                c = {k: v for k, v in c.items() if k != "pts_line"}
             split = None
             # D-PROD-2: split con/sin solo para el rank 1, solo en puntos, con
             # los estatus del MISMO snapshot que el mensaje 1 (statuses_by_tid).

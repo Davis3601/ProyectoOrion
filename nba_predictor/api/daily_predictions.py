@@ -196,6 +196,22 @@ class DailyResult:
     scoreboard: str | None = None
     # D-PROD-2: cabecera del marcador semanal (lunes, o el primer día con
     # mensaje 2 de la semana). La escalera nunca la quita.
+    scoreboard_by_rank: dict[int, dict[str, int]] | None = None
+    # D-PROD-3 (anexo, inciso 1): desglose por rank del marcador. El texto
+    # publicado reporta el agregado; esto es observabilidad.
+    highlights_top5: bool = False
+    # D-PROD-3 activo hoy (D-PROD-2 activo y target_date >= TOP5_START_DATE):
+    # cinco destacados por equipo en 1 a 4 mensajes. False = mensaje 2 byte a
+    # byte el de v23, en un solo mensaje.
+    top5_fallback: bool = False
+    # D-PROD-3, escalón 2: harían falta más de PLAYERS_MAX_MESSAGES mensajes y
+    # se vuelve, DECLARADO, al top 2 con su escalera vigente.
+    games_top2_by_length: list[str] = field(default_factory=list)
+    # D-PROD-3, escalón 3 (guarda inalcanzable con diez líneas por partido): un
+    # partido cuyo bloque supera 4 000 caracteres cae a top 2 solo él.
+    players_short_teams: int = 0
+    # D-PROD-3: equipos que hoy publican menos de cinco destacados (no hay más
+    # elegibles; no se rellena).
 
 
 # Interruptor manual del feed (D-PRE-4). La env var se lee en el BORDE
@@ -411,12 +427,60 @@ def build_daily_predictions(
         highlights_prev_season=previa_destacados,
         highlights_dprod2=bool(extra.get("dprod2")),
         scoreboard=extra.get("scoreboard"),
+        scoreboard_by_rank=extra.get("scoreboard_by_rank"),
+        highlights_top5=bool(extra.get("top5")),
     )
-    # ── 7. Presupuesto de longitud del mensaje 2 (D-PRE-9) ──
+    # ── 7. Presupuesto de longitud del mensaje 2 (D-PRE-9 / D-PROD-3) ──
     # Antes de devolver: el recorte cambia gp.players, y el log de destacados
     # se construye de ESTE resultado — registra lo publicado, no lo calculado.
-    apply_players_length_budget(result)
+    if result.highlights_top5:
+        apply_top5_layout(result)
+    else:
+        apply_players_length_budget(result)
     return result
+
+
+def apply_top5_layout(result: DailyResult) -> None:
+    """Escalera de D-PROD-3 (diseño sellado + anexo, inciso 2). Modifica in situ.
+
+      (1) formato completo en k <= PLAYERS_MAX_MESSAGES mensajes cortados entre
+          partidos (format_players_messages);
+      (2) si harían falta más, vuelta DECLARADA al top 2 con su escalera
+          vigente (sin splits / top 1 / omisión) y una línea que lo dice;
+      (3) guarda: un partido cuyo bloque supere PLAYERS_MESSAGE_HARD_LIMIT cae a
+          top 2 SOLO ese partido. Inalcanzable con diez líneas por partido
+          (bloque medido ~620 caracteres); ningún escalón de temporada real
+          termina en omisión.
+    Cuenta además los equipos que publican menos de cinco (no se rellena).
+    """
+    from nba_predictor.config import HIGHLIGHTS_PER_TEAM_TOP5, PLAYERS_MAX_MESSAGES
+
+    corto = 0
+    for gp in result.games:
+        if not gp.players_data_available:
+            continue
+        for lado in ("home", "away"):
+            corto += int(sum(p.team == lado for p in gp.players) < HIGHLIGHTS_PER_TEAM_TOP5)
+    result.players_short_teams = corto
+
+    for gp in result.games:
+        bloque = "\n".join(_player_block(gp))
+        if len(bloque) > PLAYERS_MESSAGE_HARD_LIMIT:
+            gp.players = [p for p in gp.players if p.rank in (None, 1, 2)]
+            result.games_top2_by_length.append(gp.game_id or f"{gp.away_tricode}@{gp.home_tricode}")
+            _log.warning("Partido %s@%s a top 2 por longitud de su bloque (%d > %d)",
+                         gp.away_tricode, gp.home_tricode, len(bloque),
+                         PLAYERS_MESSAGE_HARD_LIMIT)
+
+    n = len(format_players_messages(result))
+    if n <= PLAYERS_MAX_MESSAGES:
+        return
+    _log.warning("Mensaje 2 vuelve a top 2 por longitud (D-PROD-3): harían falta %d mensajes",
+                 n)
+    for gp in result.games:
+        gp.players = [p for p in gp.players if p.rank in (None, 1, 2)]
+    result.top5_fallback = True
+    apply_players_length_budget(result)
 
 
 def apply_players_length_budget(
@@ -436,13 +500,13 @@ def apply_players_length_budget(
     degradación declarada (13e-2.5).
     """
     limit = PLAYERS_MESSAGE_BUDGET if limit is None else limit
-    if len(format_players_message(result)) <= limit:
+    if len(_format_players_single(result)) <= limit:
         return False
     # D-PROD-2, escalón 2: sin splits, con pie único. Solo existe si hay splits;
     # sin ellos (todo día anterior a DPROD2_START_DATE) la escalera es la de v21.
     if any(p.split is not None for gp in result.games for p in gp.players):
         result.splits_dropped = True
-        largo = len(format_players_message(result))
+        largo = len(_format_players_single(result))
         if largo <= limit:
             result.highlights_truncated = "sin_splits"
             _log.warning("Mensaje 2 sin splits por longitud (D-PROD-2): %d caracteres", largo)
@@ -454,7 +518,7 @@ def apply_players_length_budget(
         gp.players = [p for p in gp.players if p.rank in (None, 1)]
     result.players_trimmed = True
     result.highlights_truncated = "top1"
-    largo = len(format_players_message(result))
+    largo = len(_format_players_single(result))
     _log.warning(
         "Mensaje 2 recortado a un destacado por equipo por longitud (D-PRE-9): %d caracteres",
         largo,
@@ -638,6 +702,98 @@ def format_daily_message(result: DailyResult) -> str:
 
 
 def format_players_message(result: DailyResult) -> str:
+    """El SEGUNDO mensaje de Telegram, en singular: el primero de la lista.
+
+    Sin D-PROD-3 activo es EL mensaje 2 de siempre (byte a byte el de v23). Con
+    D-PROD-3 activo es el primero de los 1 a 4 de format_players_messages: se
+    conserva durante la transición para que el workflow viejo de n8n siga
+    funcionando hasta que el nuevo, que recorre la lista, esté verificado en el
+    canal (anexo de D-PROD-3, inciso 3a). "" si no hay destacados.
+    """
+    mensajes = format_players_messages(result)
+    return mensajes[0] if mensajes else ""
+
+
+def format_players_messages(result: DailyResult) -> list[str]:
+    """Los mensajes de destacados del día, en orden de envío (D-PROD-3).
+
+    Sin D-PROD-3 activo, o en su vuelta declarada al top 2: una lista con el
+    mensaje único de siempre (vacía si no hay destacados). Con D-PROD-3 activo:
+    1 a PLAYERS_MAX_MESSAGES mensajes cortados SIEMPRE entre bloques de
+    partido, cada uno dentro de PLAYERS_MESSAGE_BUDGET. El título y el marcador
+    van en el primero; los siguientes llevan "(continuación k/n)"; la leyenda Q,
+    en el último.
+    """
+    if not result.highlights_top5 or result.top5_fallback:
+        unico = _format_players_single(result)
+        return [unico] if unico else []
+    return _split_players_messages(result)
+
+
+# D-PROD-3: cabecera de los mensajes 2..n del día.
+_PLAYERS_TITLE_CONT = "🏀 Destacados · {fecha} (continuación {k}/{n})"
+# D-PROD-3, escalón 2: vuelta declarada al top 2, bajo el título.
+_PLAYERS_TOP2_FALLBACK_LINE = "(dos destacados por equipo hoy por longitud)"
+
+
+def _split_players_messages(result: DailyResult) -> list[str]:
+    """Reparte los bloques de partido en mensajes de PLAYERS_MESSAGE_BUDGET.
+
+    Corte entre bloques, jamás a mitad de un partido. El presupuesto de cada
+    mensaje reserva la leyenda Q (si hace falta) y una cabecera de continuación
+    de una cifra: el tope de PLAYERS_MAX_MESSAGES deja n <= 4 fuera de la vuelta
+    al top 2, así que "k/n" siempre mide lo reservado.
+    """
+    bloques = ["\n".join(b) for b in (_player_block(gp)
+                                       for gp in sorted(result.games, key=_tip_sort_key)) if b]
+    if not bloques:
+        return []
+    d = date.fromisoformat(result.target_date)
+    fecha = f"{d.day} {_MESES_ES[d.month]} {d.year}"
+    cabeza = [_players_title(result, fecha)] + ([result.scoreboard] if result.scoreboard else [])
+    cola = (["", _Q_LEGEND]
+            if any(p.status == "Q" for gp in result.games if gp.players_data_available
+                   for p in gp.players) else [])
+    reserva = len("\n" + "\n".join(cola)) if cola else 0
+    limite = PLAYERS_MESSAGE_BUDGET - reserva
+    cont = len(_PLAYERS_TITLE_CONT.format(fecha=fecha, k=9, n=9))
+
+    grupos: list[list[str]] = []
+    actual: list[str] = []
+    largo = len("\n".join(cabeza))
+    for b in bloques:
+        extra = len(b) + 2                      # "\n\n" antes del bloque
+        if actual and largo + extra > limite:
+            grupos.append(actual)
+            actual, largo = [], cont
+        actual.append(b)
+        largo += extra
+    grupos.append(actual)
+
+    n = len(grupos)
+    mensajes = []
+    for k, grupo in enumerate(grupos, start=1):
+        lineas = list(cabeza) if k == 1 else [_PLAYERS_TITLE_CONT.format(fecha=fecha, k=k, n=n)]
+        for b in grupo:
+            lineas += ["", b]
+        if k == n:
+            lineas += cola
+        mensajes.append("\n".join(lineas))
+    return mensajes
+
+
+def _players_title(result: DailyResult, fecha: str) -> str:
+    """Título del mensaje 2 según el modo del día (D-PRE-11 / D-PROD-2)."""
+    if result.highlights_mode == "regimen" and result.highlights_prev_season:
+        return _PLAYERS_TITLE_REGIMEN.format(fecha=fecha, prev=result.highlights_prev_season)
+    if result.highlights_mode == "r1" and result.highlights_dprod2:
+        return _PLAYERS_TITLE_DPROD2.format(fecha=fecha)
+    if result.highlights_mode == "r1":
+        return _PLAYERS_TITLE_R1.format(fecha=fecha)
+    return _PLAYERS_TITLE.format(fecha=fecha)
+
+
+def _format_players_single(result: DailyResult) -> str:
     """Genera el SEGUNDO mensaje de Telegram: los destacados del día.
 
     Función pura, hermana de format_daily_message, con su formato igualmente
@@ -673,15 +829,9 @@ def format_players_message(result: DailyResult) -> str:
         omitido = _PLAYERS_OMITTED_LINE.format(fecha=fecha)
         # D-PROD-2: el marcador viaja también en la línea de omisión.
         return f"{omitido}\n{result.scoreboard}" if result.scoreboard else omitido
-    if result.highlights_mode == "regimen" and result.highlights_prev_season:
-        titulo = _PLAYERS_TITLE_REGIMEN.format(fecha=fecha, prev=result.highlights_prev_season)
-    elif result.highlights_mode == "r1" and result.highlights_dprod2:
-        titulo = _PLAYERS_TITLE_DPROD2.format(fecha=fecha)
-    elif result.highlights_mode == "r1":
-        titulo = _PLAYERS_TITLE_R1.format(fecha=fecha)
-    else:
-        titulo = _PLAYERS_TITLE.format(fecha=fecha)
-    lines: list[str] = [titulo]
+    lines: list[str] = [_players_title(result, fecha)]
+    if result.top5_fallback:
+        lines.append(_PLAYERS_TOP2_FALLBACK_LINE)
     if result.players_trimmed:
         lines.append(_PLAYERS_TRIMMED_LINE)
     if result.scoreboard:
@@ -1006,6 +1156,7 @@ def _attach_highlights(
     force_mode: str | None = None,
     force_dprod2: bool | None = None,
     calendar_fn: "Callable[[date, date], set[date]] | None" = None,
+    force_top5: bool | None = None,
 ) -> tuple[str | None, str | None]:
     """Rellena players / players_data_available de cada partido, in situ.
 
@@ -1039,6 +1190,11 @@ def _attach_highlights(
     "scoreboard" (cabecera del marcador o None). `force_mode` y `force_dprod2`
     existen SOLO para el arnés local y los tests (ensayar R1 con un PDF real de
     una fecha en régimen); el endpoint jamás los pasa (test de guarda).
+
+    D-PROD-3: con D-PROD-2 activo y target_date >= TOP5_START_DATE, cinco
+    destacados por equipo, línea .5 solo hasta LINE_MAX_RANK (D-EXP-13), y en
+    `extra` "top5" (bool) y "scoreboard_by_rank". `force_top5`, como los otros
+    force_*, es solo para el arnés y los tests.
     """
     import pandas as pd
 
@@ -1093,17 +1249,29 @@ def _attach_highlights(
               if not pd.isna(inicio_temp) else target_date)
     modo = force_mode or highlight_mode(target_date, inicio)
     _log.info("Destacados: modo %s (inicio de temporada %s)", modo, inicio)
-    from nba_predictor.config import DPROD2_START_DATE
+    from nba_predictor.api.player_highlights import HIGHLIGHTS_PER_TEAM
+    from nba_predictor.config import (
+        DPROD2_START_DATE,
+        HIGHLIGHTS_PER_TEAM_TOP5,
+        LINE_MAX_RANK,
+        TOP5_START_DATE,
+    )
 
     dprod2 = (force_dprod2 if force_dprod2 is not None
               else (modo == "r1" and target_date >= DPROD2_START_DATE))
+    top5 = (force_top5 if force_top5 is not None
+            else (dprod2 and target_date >= TOP5_START_DATE))
     if extra is not None:
         extra["dprod2"] = dprod2
+        extra["top5"] = top5
         extra["scoreboard"] = None
+        extra["scoreboard_by_rank"] = None
         if dprod2:
+            detalle: dict[str, Any] = {}
             extra["scoreboard"] = _weekly_scoreboard(
                 store, target_date, all_games, hist_pgs, tricode_by_tid or {}, inicio,
-                calendar_fn=calendar_fn)
+                calendar_fn=calendar_fn, detalle=detalle)
+            extra["scoreboard_by_rank"] = detalle.get("by_rank")
 
     roster_signals = None
     try:
@@ -1138,6 +1306,8 @@ def _attach_highlights(
                 roster_signals=roster_signals,
                 mode=modo,
                 dprod2=dprod2,
+                per_team=HIGHLIGHTS_PER_TEAM_TOP5 if top5 else HIGHLIGHTS_PER_TEAM,
+                line_max_rank=LINE_MAX_RANK if top5 else None,
             )
             gp.players_data_available = bool(gp.players)
         except Exception as exc:
@@ -1157,12 +1327,16 @@ def _weekly_scoreboard(
     tricode_by_tid: dict[int, str],
     season_start: date,
     calendar_fn: "Callable[[date, date], set[date]] | None" = None,
+    detalle: dict[str, Any] | None = None,
 ) -> str | None:
     """Cabecera del marcador semanal (D-PROD-2), o None si hoy no toca.
 
     Best-effort DECLARADO: si el log de la semana no se puede leer, la cabecera
     dice "marcador no disponible hoy" en vez de desaparecer — el marcador es la
     pieza obligatoria de la línea 50/50 y su ausencia tiene que verse.
+
+    D-PROD-3: si se pasa `detalle`, recibe "by_rank" (el desglose por rank que
+    viaja en `data`; el texto sigue siendo el agregado de todo lo publicado).
     """
     from nba_predictor.api import weekly_scoreboard as ws
 
@@ -1179,6 +1353,9 @@ def _weekly_scoreboard(
         played = {(str(g), int(p)): (int(t), float(pts)) for g, p, t, pts in zip(
             j["game_id"], j["player_id"], j["team_id"], j["pts"])}
         counts = ws.evaluate(record, played, tricode_by_tid, season_start)
+        if detalle is not None:
+            detalle["by_rank"] = ws.evaluate_by_rank(record, played, tricode_by_tid,
+                                                     season_start)
     except Exception as exc:
         _log.warning("Marcador semanal no disponible (%s..%s): %s", ini, fin, exc)
         counts = None

@@ -29,6 +29,7 @@ from nba_predictor.api.daily_predictions import (
     build_daily_predictions,
     format_daily_message,
     format_players_message,
+    format_players_messages,
 )
 from nba_predictor.api.predictions_log import (
     build_log_rows,
@@ -223,9 +224,14 @@ def predictions_today(
     # players_message es el SEGUNDO mensaje de Telegram (D-PROD-1b): cadena
     # vacia cuando ningun partido trae datos de jugador, y entonces n8n no
     # dispara su Send. message queda INTACTO — lo validado no se toca.
+    # players_messages (D-PROD-3): los 1 a 4 mensajes de destacados en orden de
+    # envío; con D-PROD-3 inactivo, [players_message] (o [] sin destacados).
+    # players_message se conserva como el primero hasta que el workflow nuevo
+    # de n8n esté verificado en el canal (anexo de D-PROD-3, inciso 3a).
     response = {
         "message": message,
         "players_message": format_players_message(result),
+        "players_messages": format_players_messages(result),
         "data": asdict(result),
     }
 

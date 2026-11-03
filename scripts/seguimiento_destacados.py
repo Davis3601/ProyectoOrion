@@ -59,7 +59,7 @@ WITH rec AS (
 )
 SELECT r.game_date, r.game_id, r.player_id, r.player_name, r.team_tricode,
        r.status_flag, r.rank, r.pts_median, r.pts_min, r.pts_max, r.games_in_window,
-       r.reb_median, r.ast_median, r.fg3m_median, r.served_by,
+       r.reb_median, r.ast_median, r.fg3m_median, r.served_by, r.pts_line,
        s.minutes, s.fgm, s.fg3m, s.ftm, s.oreb, s.dreb, s.ast,
        tm.abbreviation AS real_tricode,
        otro.abbreviation AS tricode_ese_dia
@@ -91,6 +91,7 @@ def classify_row(row: dict[str, Any]) -> dict[str, Any]:
         "player": row["player_name"], "team": row["team_tricode"],
         "rank": row.get("rank"), "status": row.get("status_flag"),
         "games_in_window": row.get("games_in_window"),
+        "pts_line": row.get("pts_line"),
     }
     minutos = row.get("minutes")
     if row.get("real_tricode") is None:
@@ -118,6 +119,9 @@ def classify_row(row: dict[str, Any]) -> dict[str, Any]:
     }
     out["veredicto"] = "evaluado"
     out["real"] = real
+    # Línea 50/50 (D-PROD-2): acierta si real > línea (= real >= ceil(B0)).
+    out["linea_ok"] = (None if row.get("pts_line") is None
+                       else bool(real["pts"] > float(row["pts_line"])))
     if row.get("pts_min") is None or row.get("pts_max") is None:
         # Sin rango publicado (ventana corta en modo R1): solo se evalúa el centro.
         out["pts_en_rango"] = None
@@ -134,18 +138,37 @@ def classify_row(row: dict[str, Any]) -> dict[str, Any]:
 MONITOR_N = 100
 MONITOR_UMBRAL = 0.72
 REGIMEN_DIAS = 21
+# Monitor de la línea 50/50 (D-PROD-2): últimos 100 fuera de [40%, 60%] durante
+# 14 evaluaciones diarias seguidas = reversión declarada a la mediana.
+LINEA_BANDA = (0.40, 0.60)
+LINEA_DIAS_SEGUIDOS = 14
+# Enmienda de D-PROD-3 (sellada 2026-11-02T23:29:05Z): los monitores ya
+# pre-registrados se evalúan sobre rank <= 2; cada pieza adoptada para los ranks
+# 3..k (D-EXP-13: línea hasta el 3, R1 hasta el 5) gana un monitor PROPIO sobre
+# esos ranks agrupados, con los mismos umbrales, que solo revierte esos ranks.
+RANKS_TOP2 = (1, 2)
+RANKS_R1_NUEVOS = (3, 4, 5)
+RANKS_LINEA_NUEVOS = (3,)
 
 
-def monitor_r1(evals: list[dict[str, Any]], inicio_temporada: date) -> dict[str, Any]:
+def _rank(e: dict[str, Any]) -> int:
+    """Rank de una fila; None (log anterior a D-PRE-9) es rank 1."""
+    return int(e.get("rank") or 1)
+
+
+def monitor_r1(evals: list[dict[str, Any]], inicio_temporada: date,
+               ranks: tuple[int, ...] = RANKS_TOP2) -> dict[str, Any]:
     """MONITOR VIVO de R1 (adjudicación de D-EXP-7, 2026-10-25). Función PURA.
 
     Filas con rango R1 publicado: fuera del régimen de 21 días y con ventana
     completa de 10 (con menos, el rango publicado es [mín, máx]). Sobre las
     ÚLTIMAS 100 evaluadas: cobertura < 72% => ALERTA, y la regla adjudicada es
     revertir el texto a "rango de sus últimos 10" sin número, con deploy
-    declarado. Con menos de 100 filas no hay veredicto.
+    declarado. Con menos de 100 filas no hay veredicto. `ranks`: la población
+    del monitor (enmienda de D-PROD-3).
     """
     r1 = [e for e in evals if e["veredicto"] == "evaluado"
+          and _rank(e) in ranks
           and (date.fromisoformat(e["game_date"]) - inicio_temporada).days >= REGIMEN_DIAS
           and e.get("games_in_window") == 10]
     r1.sort(key=lambda e: (e["game_date"], e["game_id"]))
@@ -158,6 +181,52 @@ def monitor_r1(evals: list[dict[str, Any]], inicio_temporada: date) -> dict[str,
     res["cobertura_ultimos_100"] = round(cob, 4)
     res["veredicto"] = "ALERTA" if cob < MONITOR_UMBRAL else "ok"
     return res
+
+
+def monitor_linea(evals: list[dict[str, Any]],
+                  ranks: tuple[int, ...] = RANKS_TOP2) -> dict[str, Any]:
+    """MONITOR VIVO de la línea 50/50 (D-PROD-2). Función PURA.
+
+    Filas evaluadas con línea publicada, de los `ranks` dados. Para cada día con
+    evaluaciones se calcula el acierto de las ÚLTIMAS 100 hasta ese día; un día
+    fuera de [40%, 60%] es "fuera". 14 días fuera SEGUIDOS (hasta el último) =
+    REVERSIÓN declarada a la mediana; el último fuera sin llegar a 14 = ALERTA.
+    Con menos de 100 filas no hay veredicto.
+    """
+    filas = sorted((e for e in evals if e["veredicto"] == "evaluado"
+                    and _rank(e) in ranks and e.get("linea_ok") is not None),
+                   key=lambda e: (e["game_date"], e["game_id"]))
+    res: dict[str, Any] = {"filas_linea": len(filas)}
+    dias = sorted({e["game_date"] for e in filas})
+    serie = []
+    for d in dias:
+        ult = [e for e in filas if e["game_date"] <= d][-MONITOR_N:]
+        if len(ult) == MONITOR_N:
+            ac = sum(e["linea_ok"] for e in ult) / MONITOR_N
+            serie.append((d, ac, not (LINEA_BANDA[0] <= ac <= LINEA_BANDA[1])))
+    if not serie:
+        res["veredicto"] = "insuficiente"
+        return res
+    seguidos = 0
+    for _, _, fuera in reversed(serie):
+        if not fuera:
+            break
+        seguidos += 1
+    res["acierto_ultimos_100"] = round(serie[-1][1], 4)
+    res["dias_fuera_seguidos"] = seguidos
+    res["veredicto"] = ("REVERSIÓN" if seguidos >= LINEA_DIAS_SEGUIDOS
+                        else "ALERTA" if seguidos else "ok")
+    return res
+
+
+def monitores(evals: list[dict[str, Any]], inicio_temporada: date) -> dict[str, Any]:
+    """Los cuatro monitores vivos de la enmienda de D-PROD-3, por población."""
+    return {
+        "r1_rank_1_2": monitor_r1(evals, inicio_temporada, RANKS_TOP2),
+        "r1_ranks_3_5": monitor_r1(evals, inicio_temporada, RANKS_R1_NUEVOS),
+        "linea_rank_1_2": monitor_linea(evals, RANKS_TOP2),
+        "linea_rank_3": monitor_linea(evals, RANKS_LINEA_NUEVOS),
+    }
 
 
 def summarize(evals: list[dict[str, Any]]) -> dict[str, Any]:
@@ -238,16 +307,18 @@ def main() -> None:
              f".games` WHERE season = '{desde.year}-{(desde.year + 1) % 100:02d}' "
              f"AND STARTS_WITH(game_id, '002')")
     inicio = next(iter(store._bq.query(q_ini).result())).d or desde
-    monitor = monitor_r1(evals, inicio)
+    monitor = monitores(evals, inicio)
 
     sys.stdout.reconfigure(encoding="utf-8")
     print(render(evals))
     print()
-    print(f"MONITOR R1 (inicio de temporada {inicio}; régimen {REGIMEN_DIAS} días): {monitor}")
+    print(f"MONITORES (inicio de temporada {inicio}; régimen {REGIMEN_DIAS} días):")
+    for k, v in monitor.items():
+        print(f"  {k}: {v}")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / f"{desde}_{hasta}.json"
     out.write_text(json.dumps({"desde": str(desde), "hasta": str(hasta),
-                               "resumen": summarize(evals), "monitor_r1": monitor,
+                               "resumen": summarize(evals), "monitores": monitor,
                                "detalle": evals},
                               ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     print(f"\n[detalle en {out}]")

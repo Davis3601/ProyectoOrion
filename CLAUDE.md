@@ -7307,3 +7307,475 @@ ADDENDUM (Antonio, 2026-10-29) — tres registros:
    y Cloud Logging los guarda sin severidad, así que un filtro
    severity>=WARNING no los encuentra (post-mortem de v23). Se suma a
    "declarar en el mensaje las bajas Out que no resuelvan".
+
+## D-EXP-13 + D-PROD-3: cinco destacados por equipo (PRE-REGISTRO SELLADO)
+
+ORIGEN. Petición de Antonio (2026-11-02): ampliar el mensaje 2 de 2 a 5
+destacados por equipo, aceptando más mensajes. Adelante (2026-11-02) para la
+opción (b): medir offline, POR RANK SEPARADO y con umbrales pre-registrados,
+si la línea 50/50 y el rango R1 al 80% valen también para los puestos 3 a 5;
+enmienda de D-EXP-7b extendida al monitor vivo; y elegibilidad, longitud y
+escalera en este mismo pre-registro, todo ANTES de tocar código.
+
+PARTE A — D-EXP-13: medición offline de la línea .5 y de R1 en los puestos 3-5
+
+POBLACIÓN. La de la puerta de D-EXP-12 / D-PROD-2a, reconstruida con
+construir() de d12 pero con TOP 5 por equipo y partido: selector de
+producción sin señales (regla de D-PRE-6), filtro Out/Doubtful del PDF
+publish donde existe (GemBox y legacy), el puesto pasa al siguiente por
+minutos, >= 10 previos, sin arranque, sin NYS propio ni del rival, folds de
+validación 2020-21 a 2025-26. Cada fila lleva su RANK (1-5) dentro de su
+equipo y partido.
+CONTROL DE INSTRUMENTO (antes de medir; si falla, se DETIENE sin medir): las
+filas de rank 1-2 deben ser EXACTAMENTE la población de D-PROD-2a (n = 20 505;
+por fold 2 921 / 3 483 / 3 552 / 3 564 / 3 448 / 3 537) y su acierto de la
+línea en pts debe reproducir 50.10% y los seis folds de D-PROD-2a.
+
+PIEZAS MEDIDAS (solo puntos, como se publican):
+- LÍNEA .5: evento real >= ceil(B0), B0 = mediana de los últimos 10 (la regla
+  de D-PROD-2, adjudicación d).
+- R1: B0 ± q * dispersión_10, extremos publicados como enteros
+  [ceil(lo), floor(hi)] acotados en 0 (D-PRE-11, decisión a); q = cuantil 0.80
+  de |real - B0| / dispersión_10 calibrado sobre el UNIVERSO del train de
+  cada fold, el mismo método que dio PTS_R1_Q_SCALED (D-EXP-7); dispersión 0
+  -> variante absoluta al mismo nivel. NO se recalibra por rank: la pregunta
+  es si la constante que se publica vale para esos puestos.
+
+PUERTAS, una por (rank, pieza), para rank 3, 4 y 5 POR SEPARADO, sin lectura
+alternativa:
+- LÍNEA: acierto agregado en [48%, 52%] Y cada fold en [45%, 55%] (las bandas
+  de D-PROD-2a).
+- R1: cobertura agregada en [78%, 82%] Y cada fold en [75%, 85%] (la banda de
+  cobertura de D-EXP-7). Ancho medio e interval score de Winkler contra R0 se
+  reportan, NO deciden: lo que el "80%" afirma es cobertura.
+- REGLA DE CONTIGÜIDAD (para que el mensaje no mezcle formatos sin orden): una
+  pieza se adopta para los puestos 1..k, con k = el mayor rank tal que esa
+  pieza cruza en TODOS los ranks de 3 a k. Si rank 3 no cruza, la pieza se
+  queda en el top 2 aunque cruce en 4 o 5. Los puestos sin la pieza se
+  publican como hoy los de ventana corta en modo R1: centro entero, sin rango
+  y sin línea. (Con rango R0 [mín, máx] NO: un [mín, máx] bajo un título que
+  dice "80%" es la promesa sin medición de D-EXP-4.)
+
+FASE 0 (escrita antes de cualquier métrica): n por rank y por fold, error
+estándar de la proporción por rank (cota optimista por dependencia entre filas
+del mismo jugador). ESTIMADO: ~10 000 filas por rank (las 20 505 del top 2
+repartidas entre 2), SE ~0.5 pp agregado y ~1.2 pp por fold, así que las
+bandas de ±2 y ±5 pp tienen resolución. Un rank con n < 3 000 se declara SIN
+RESOLUCIÓN y su puerta NO cruza.
+
+EXPECTATIVAS:
+- R1: cobertura 79-81% en los ranks 3-5. Razón: q se calibra en el universo,
+  donde cubre ~80% por construcción, y el top 2 quedó en 79.3%; los puestos
+  3-5 se parecen más al universo que el top 2. Cruzar es probable.
+- LÍNEA: acierto 50-53%, creciendo con el rank. Razón: medianas más bajas
+  (~8-14 pts) concentran más empates en "real = mediana entera", el mismo
+  efecto que en D-PROD-2a llevó reb, ast y fg3m por encima de la banda. El
+  rank 5 es el más expuesto a salir por arriba.
+- PESIMISTA: la línea no cruza en rank 3 (la contigüidad la deja en el top 2)
+  y R1 sí.
+Desviación = hallazgo a adjudicar.
+
+AUDITORÍA: 30 filas de los ranks 3-5 (10 por rank, seed 42, con al menos 3
+por rank en fronteras: filtro de estatus que movió el puesto, jugador con 10
+previos justos, dispersión 0), congeladas ANTES de medir, con nombres, rank,
+B0, línea, R1 y real.
+
+SALIDA: data/experiment_top5/{fase0,audit_sample,results}.json y tabla.txt;
+results.json es la marca de corrida única. Script aparte
+(scripts/experiment_destacados_top5.py); d12, d7 y d9 solo se importan.
+
+PARTE B — D-PROD-3: diseño de producto, condicionado a la parte A
+
+ELEGIBILIDAD (las mismas reglas que el top 2, sin cambios): equipo actual =
+fila más reciente entre player_game_stats y roster_signals (D-PRE-6/8);
+recencia de 250 días; observado en la temporada (D-PRE-10); Out y Doubtful del
+snapshot publish excluidos, Q con su marca, Probable sin marca; mínimo 3
+jugados; orden por minutos rolling de los últimos 10 jugados; el puesto vacío
+pasa al siguiente por minutos. Equipo con menos de 5 elegibles: se publican
+los que haya, sin rellenar, y data lo cuenta (players_short_teams). Split:
+solo rank 1 (D-PROD-2). Ventana corta (3-9 jugados): centro y sufijo, sin
+línea ni rango, como hoy.
+
+LONGITUD Y MENSAJES (computado en el diseño, regla de D-PROD-1b; script del
+2026-11-02 con el código de producción, per_team=5, modo R1 con línea, 129
+fechas del 2026-11-17 al 2027-04-11, sin filtro de estatus, que solo acorta):
+  partidos  días  caracteres total  mensajes
+  2-6        41   1 251-3 756       1
+  7-12       82   4 261-7 291       2
+  13-15       6   7 922-9 124       3
+  Mensaje más largo 3 756. Pesimista (50% de splits en rank 1 y todos los
+  rank 1 con Q): 20 / 93 / 16 días con 1 / 2 / 3 mensajes, el más largo
+  3 506. Los 30 equipos tienen hoy 5 candidatos.
+Contrato: players_message pasa a players_messages (lista). Corte SIEMPRE entre
+bloques de partido, presupuesto 3 800 por mensaje (PLAYERS_MESSAGE_BUDGET). El
+título va en el primero; los siguientes llevan "🏀 Destacados · {fecha}
+(continuación k/n)". El marcador semanal va en el primero; la leyenda Q, en el
+último. Tope: 4 mensajes de destacados por día. players_message (singular) se
+CONSERVA durante la transición con el primer mensaje, para que el workflow
+viejo siga funcionando hasta que se republique el nuevo.
+
+ESCALERA (sustituye a la de D-PROD-2 cuando el top 5 está activo):
+  (1) formato completo en k <= 4 mensajes;
+  (2) si harían falta más de 4, vuelta DECLARADA al top 2 con su escalera
+      vigente (sin splits / top 1 / omisión) y una línea que lo dice;
+  (3) guarda: un mensaje que aun así pase de 4 000 se sustituye por la línea
+      de omisión, como hoy (Telegram rebota en 4 096).
+  Con la tabla de arriba, (2) y (3) no se activan en ningún día de la
+  temporada; existen como guarda.
+
+ENMIENDA DE D-EXP-7b Y DE LOS MONITORES VIVOS (antes de que exista ninguna
+fila de rank 3-5): la población de D-EXP-7b queda fijada en rank <= 2, la
+que se selló y para la que se computó el MDE. Lo mismo para los monitores
+vivos ya pre-registrados: el monitor de R1 (últimos 100, < 72% = reversión) y
+el de la línea (últimos 100 fuera de [40%, 60%] durante 14 evaluaciones =
+reversión) se evalúan sobre rank <= 2. Si la parte A adopta una pieza para
+ranks 3..k, esa pieza gana un monitor PROPIO sobre esos ranks agrupados, con
+los mismos umbrales y la misma regla de reversión, que solo revierte esos
+ranks.
+LECTURA DE CODE A CONFIRMAR (producto, no medición): el marcador semanal es
+un claim público sobre lo publicado, así que cuenta TODAS las líneas y rangos
+publicados, de cualquier rank. Si Antonio prefiere solo rank <= 2, el texto
+del marcador debe decirlo.
+
+TRANSPORTE (n8n, Decisión 10 intacta): el segundo nodo Send recorre
+players_messages en orden, uno por uno. Un fallo a mitad de la lista deja los
+siguientes sin enviar: se audita en Executions como hoy (el mensaje 2 está
+fuera del gate b, adjudicación del 2026-10-26). Republicación con disparo de
+prueba sobre un día de 13-15 partidos antes de dejarla al cron.
+
+LOG: player_predictions_log registra los 5 por equipo con rank 1-5, sin
+cambio de esquema. Las piezas no adoptadas para un rank quedan NULL en sus
+columnas (pts_line, pts_min, pts_max), igual que la ventana corta.
+
+CALENDARIO: medición (parte A) ahora; código, tests y presupuesto bajo test
+después de la adjudicación de A; deploy dormido con la receta (activación por
+constante de fecha, como DPROD2_START_DATE); activación NO antes del
+2026-11-18, después del estreno de D-PROD-2 (12-nov) y de su primer marcador
+(16-nov). Fecha exacta: adjudicación de Antonio.
+
+RESULTADO: pendiente de la parte A.
+
+SELLADO: 2026-11-02T23:29:05Z, ANTES de escribir el script de la parte A y de
+tocar código de producción.
+
+ANEXO (Antonio, 2026-11-02, append-only; el texto sellado de arriba no se
+toca). Responde la lectura abierta y enmienda tres puntos de redacción ANTES de
+escribir el script:
+1. MARCADOR SEMANAL: cuenta todo lo publicado, de cualquier rank. El texto
+   publicado reporta el agregado; `data` conserva el desglose por rank. Si una
+   pieza se revierte en los ranks 3 a k, las semanas ya publicadas con esos
+   ranks siguen contando: no se reescribe la historia.
+2. ESCALERA: se sustituye "un mensaje que aun así pase de 4 000 se sustituye
+   por la línea de omisión" por "un partido cuyo bloque supere 4 000
+   caracteres cae a top 2 solo para ese partido". Es una guarda INALCANZABLE
+   con diez líneas por partido (bloque medido ~620 caracteres). Ningún escalón
+   de temporada real puede terminar en omisión.
+3. RECETA DE ACTIVACIÓN, dos pasos añadidos: (a) el workflow de n8n debe saber
+   enviar de 1 a 4 mensajes ANTES de la fecha de activación, con
+   `players_message` conservado hasta que el workflow nuevo esté verificado en
+   el canal; (b) en el deploy dormido, la comparación byte a byte cubre el
+   campo nuevo completo (los 1 a 4 mensajes), además de `message` y
+   `players_message`.
+4. EXPECTATIVA EXPLÍCITA: el resultado más probable es línea hasta el rank 4 y
+   rank 5 con centro entero por pasarse del 52%. Queda escrito para que no
+   sorprenda.
+AUDITORÍA CONGELADA: hash pendiente (se escribe aquí al congelar la muestra,
+antes del control y de cualquier métrica).
+AUDITORÍA CONGELADA (2026-11-03, etapa `congelar` de
+scripts/experiment_destacados_top5.py, antes del control y de cualquier
+métrica): data/experiment_top5/audit_sample.json, SHA-256
+ba91120037256d0e1ecc1eb7af7168edce1b619489eefc59004f9878dae807f3. 30 filas,
+10 por rank 3-5. FASE 0: n de la puerta con top 5 = 50 939; por rank 10 266 /
+10 239 / 10 263 / 10 146 / 10 025 (ranks 1 a 5; 1 + 2 = 20 505, el n de
+D-PROD-2a); por fold entre 1 424 y 1 794 en todos los ranks; los tres ranks
+nuevos superan el mínimo de 3 000. DESVIACIÓN DECLARADA de la muestra: la
+frontera "dispersión 0" (de pts) tiene CERO filas en los tres ranks, así que
+no se puede muestrear; cada rank lleva 2 filas de frontera (filtro que movió
+el puesto, 10 previos justos), no las 3 pedidas, y se completa a 10 al azar.
+No se sustituyó por otra frontera.
+
+## D-EXP-13 RESULTADO (2026-11-03): R1 cruza en los ranks 3, 4 y 5; la línea
+cruza solo en el rank 3 (el 4 se pasa por 0.07 pp). Contigüidad: línea hasta
+el rank 3, R1 hasta el rank 5
+
+CORRIDA ÚNICA en dos etapas de scripts/experiment_destacados_top5.py (d12, d7 y
+d9 solo se importan; construir() de d12 sin tocar, el top 5 entra por un
+envoltorio del filtro de producción): `congelar` y después `medir`, exit 0 las
+dos, a la primera. `medir` verificó el SHA-256 de la muestra congelada antes de
+nada (ba911200...). Tests: 21 nuevos (tests/test_experiment_top5.py). Suite
+1338 passed, 15 deselected (1317 + 21). Ruff limpio.
+
+CONTROL DE INSTRUMENTO: PASA, exacto.
+- Top 2: n = 20 505 y por fold 2 921 / 3 483 / 3 552 / 3 564 / 3 448 / 3 537.
+- Línea del top 2: 0.501048524750061 y los seis folds, idénticos bit a bit a
+  D-PROD-2a.
+- q de R1 por fold (1.9084 x3, 1.9055, 1.9048 x2): idénticos a
+  results_rango.json de D-EXP-7. La constante que se mide es la publicada.
+
+TABLA (puntos; línea = acierto de real >= ceil(B0); R1 = cobertura de los
+extremos publicados):
+  rank      n   pieza  agregada  folds 20-21 21-22 22-23 23-24 24-25 25-26  puerta
+  1    10 266   línea   49.42%         50.0  50.8  48.0  49.2  50.2  48.3  control
+                R1      79.08%         78.9  78.5  78.7  78.4  79.7  80.2  control
+  2    10 239   línea   50.80%         50.9  51.6  51.1  50.7  51.2  49.3  control
+                R1      78.73%         79.1  78.9  79.8  78.6  78.4  77.7  control
+  3    10 263   línea   51.18%         50.9  51.0  51.5  51.1  51.7  50.8  CRUZA
+                R1      79.78%         79.3  79.6  79.4  79.5  80.5  80.4  CRUZA
+  4    10 146   línea   52.07%         52.7  51.6  53.8  51.0  51.0  52.4  no cruza
+                R1      80.13%         80.6  78.9  80.6  80.8  79.5  80.4  CRUZA
+  5    10 025   línea   52.42%         53.6  51.4  52.1  52.7  52.5  52.4  no cruza
+                R1      79.81%         79.7  80.3  79.0  80.0  79.7  80.1  CRUZA
+Descriptivo (no decide), por rank 1 a 5: B0 medio 22.1 / 18.3 / 14.9 / 12.7 /
+11.0; R0 cubre 82.5 / 83.1 / 82.9 / 84.0 / 84.7%; ancho R1 20.3 / 18.7 /
+17.4 / 16.5 / 15.5 contra R0 22.9 / 21.2 / 19.7 / 18.7 / 17.8; Winkler R0 - R1
++0.85 / +0.42 / +0.54 / +0.44 / +0.07, con IC95 que excluye cero en los ranks
+1 a 4 e incluye cero en el 5 ([-0.158, +0.298]).
+
+VEREDICTO POR PUERTA:
+- Rank 3: línea CRUZA (51.18%, folds 50.8-51.7); R1 CRUZA (79.78%).
+- Rank 4: línea NO cruza (52.07% > 52%; los folds sí, 51.0-53.8); R1 CRUZA
+  (80.13%).
+- Rank 5: línea NO cruza (52.42%); R1 CRUZA (79.81%).
+- Ninguno sin resolución (n 10 025-10 263 > 3 000).
+CONTIGÜIDAD: línea para los ranks 1 a 3; R1 para los ranks 1 a 5.
+
+CONTRA LAS EXPECTATIVAS:
+- R1 79-81% en los ranks 3-5: CUMPLIDA (79.78 / 80.13 / 79.81%).
+- Línea 50-53% creciendo con el rank: CUMPLIDA (51.18 / 52.07 / 52.42%), y el
+  rank 5 fue el más alto, como se esperaba.
+- ANEXO 4, "línea hasta el rank 4 y rank 5 con centro entero": FALLIDA por un
+  margen mínimo. El rank 4 queda en 52.07%, 0.07 pp por encima de la banda; la
+  regla no tiene margen y no se renegocia. Hallazgo declarado.
+- Pesimista ("la línea no cruza en el rank 3"): NO realizado.
+El mecanismo es el pre-registrado: el centro baja con el rank (22.1 -> 11.0
+pts) y con medianas más bajas el empate "real = mediana entera" pesa más.
+
+AUDITORÍA (30 filas congeladas): la etapa `medir` recalculó línea, R1 y real
+de las 30 y coinciden con lo congelado (30/30). Eso prueba reproducibilidad, no
+corrección. Code cotejó a mano la aritmética de 3 filas (Okongwu: 16 ± 1.9048
+x 3.54 -> 10-22; Rubio: 5 ± 1.9084 x 5.12 -> 0-14 acotado en 0; VanVleet:
+9 ± 1.9048 x 9.28 -> 0-26). La AUDITORÍA HUMANA de Antonio sobre
+data/experiment_top5/auditoria_muestra.txt queda PENDIENTE. En la muestra, la
+línea acierta 10 de 30 y R1 cubre 22 de 30; con 10 filas por rank no dice nada
+de las tasas.
+
+CONSECUENCIA PARA D-PROD-3 (por las reglas selladas, sin decidir nada nuevo):
+los ranks 1 a 3 llevan línea .5 y R1; los ranks 4 y 5 llevan R1 y centro
+ENTERO (la mediana redondeada, sin .5).
+LECTURA DE CODE A CONFIRMAR: el texto sellado dice que un puesto sin la pieza
+va "como la ventana corta: centro entero, sin rango y sin línea". Se lee como
+"sin LA pieza que no cruzó": a los ranks 4-5 les falta solo la línea, así que
+conservan R1. Otro punto para el diseño: el título "(últimos 10 · línea 50/50
+y rango de puntos al 80%)" sigue siendo cierto para todas las líneas que
+llevan .5 y para todos los rangos, pero el lector tiene que distinguir por el
+".5" qué líneas son 50/50. Si eso basta o hace falta una marca, es decisión de
+producto.
+
+ARCHIVOS: data/experiment_top5/fase0.json, audit_sample.json,
+auditoria_muestra.txt, results.json (marca de corrida única) y tabla.txt.
+
+RESULTADO: medición CERRADA; adjudicación de Antonio y auditoría humana
+pendientes.
+
+ANEXO — ADJUDICACIÓN DE D-EXP-13 (Antonio, 2026-11-03, append-only; resultado
+leído y aceptado):
+1. LECTURA 1 CONFIRMADA, como ENMIENDA DE INTERPRETACIÓN: "sin la pieza que no
+   cruzó", por pieza. La frase sellada ambigua es "Los puestos sin la pieza se
+   publican como hoy los de ventana corta en modo R1: centro entero, sin rango
+   y sin línea"; describe el caso en que NINGUNA pieza cruza. La contigüidad es
+   pieza por pieza y es la regla operativa. Resultado: ranks 1 a 3 con línea .5
+   + R1; ranks 4 y 5 con mediana redondeada + R1, con la etiqueta 80%.
+2. LECTURA 2 CONFIRMADA: sin marca adicional; el ".5" es la distinción. El
+   marcador semanal cuenta lo publicado: en los ranks 4 y 5 no hay línea que
+   contar.
+3. HALLAZGO, NO ACCIÓN: la línea sube monótona con el rank (49.42, 50.80,
+   51.18, 52.07, 52.42%): sesgo de ceil(mediana) - 0.5 creciente con medianas
+   bajas. Cualquier línea futura para los ranks 4 y 5 requiere OTRA
+   construcción, pre-registrada como D-EXP-13b prospectiva; NUNCA un ajuste de
+   banda.
+4. EVIDENCIA: mismo criterio que d7, d9 y d12. Verificado con git ls-files:
+   data/experiment_destacados_d7, _d9, _d12 y data/experiment_dprod2a tienen 0
+   archivos versionados (nunca se forzaron). Por tanto data/experiment_top5/ NO
+   se fuerza; queda en disco, fuera del repositorio, y se declara aquí.
+5. D-EXP-13 CERRADO, pendiente SOLO de la auditoría humana de Antonio sobre
+   data/experiment_top5/auditoria_muestra.txt, que él firma en este bloque al
+   terminarla. NO se escribe código de D-PROD-3 hasta esa firma.
+
+FIRMA DE LA AUDITORÍA HUMANA (Antonio, 2026-11-03T00:48Z = 2026-11-02 18:48
+CDMX): "ACEPTADA LA AUDITORIA", sobre data/experiment_top5/auditoria_muestra.txt
+(30 filas, SHA-256 de audit_sample.json ba91120037256d0e1ecc1eb7af7168edce1b619489eefc59004f9878dae807f3).
+AUDITORÍA HUMANA (Antonio, registrada 2026-11-03T00:59Z = 2026-11-02 18:59
+CDMX, con asistencia en chat): 30/30
+filas verificadas contra las reglas de línea y R1 del archivo; fronteras
+inclusivas correctas; cota en 0 aplicada. [Sustituye a la nota de
+transcripción que registraba la firma sin revisión.]
+TRES VERIFICACIONES EXTERNAS (Code, solo lectura, 2026-11-03), las tres
+CUADRAN:
+1. Fila 4 (Mitchell, CLE, 2026-02-22, 0022500817, rank 3, B0 29.5): CLE ese día
+   tiene rank 1 Evan Mobley (minutos rolling 32.53, B0 15.5) y rank 2 James
+   Harden (32.33, B0 18.5); Mitchell 30.48. El selector NO ordena por B0: ordena
+   por la media de minutos de los últimos 10 jugados, descendente, con
+   desempate por player_id. Escrito en scripts/experiment_destacados_d7.py,
+   docstring de reconstruct_selector ("orden = media de minutos de sus últimos
+   `window` jugados (desc), desempate por player_id"), y en el contrato de
+   producción congelado en D-PROD-1c ("top 1 por equipo por minutos de los
+   últimos 10 jugados", extendido a top 2 en D-PRE-9). El rank 4 de CLE ese día
+   no está en el universo (no jugó o tenía menos de 10 previos); el rank 5 es
+   Jarrett Allen (28.31). Ningún puesto movido por el filtro de estatus.
+2. Real contra boxscore (pts = 2*fgm + fg3m + ftm, la misma derivación del
+   paquete): fila 11 Jeremiah Fears 2026-04-07 = 40 (17 fgm, 1 fg3m, 5 ftm);
+   fila 21 Cam Thomas 2024-01-27 = 37 (11, 3, 12); fila 26 Isaiah Joe
+   2025-11-15 = 3 (1, 1, 0). Los tres iguales a la auditoría.
+3. Fila 22 (Jae'Sean Tate, 2021-01-16, previos 10): sus 10 partidos jugados
+   previos son 2020-12-26, 12-28, 12-31, 2021-01-02, 01-04, 01-06, 01-08, 01-10,
+   01-12 y 01-14, todos anteriores al 2021-01-16; mediana de sus puntos 8.5 =
+   el B0 de la auditoría.
+D-EXP-13 queda CERRADO SIN PENDIENTES. Desbloqueado: código de D-PROD-3 según
+el diseño sellado y sus anexos (ranks 1 a 3 con línea .5 + R1; ranks 4 y 5 con
+mediana redondeada + R1 al 80%), con su propio adelante para empezar y la
+receta de deploy dormido; activación no antes del 2026-11-18.
+ADELANTE PARA EL CÓDIGO DE D-PROD-3 (Antonio, 2026-11-03): condicionado a que
+las tres verificaciones externas cuadraran; cuadraron.
+
+## D-PROD-3 RESULTADO DE CÓDIGO (2026-11-03): cinco destacados por equipo,
+IMPLEMENTADO SIN DESPLEGAR
+
+ALCANCE: código y tests. Nada desplegado, ningún ALTER (el log no cambia de
+esquema), n8n sin tocar. Producción sigue en predictions-api v23
+(00024-quq).
+
+IMPLEMENTACIÓN:
+- config: TOP5_START_DATE = 2026-11-18, HIGHLIGHTS_PER_TEAM_TOP5 = 5,
+  LINE_MAX_RANK = 3 (contigüidad de D-EXP-13), PLAYERS_MAX_MESSAGES = 4.
+- Activación (_attach_highlights): top 5 si D-PROD-2 está activo y
+  target_date >= TOP5_START_DATE; `force_top5` solo para arnés y tests, con
+  guarda de que el endpoint jamás lo pasa.
+- Selección (build_game_highlights): per_team = 5 y `line_max_rank` = 3: los
+  ranks 4 y 5 pierden la línea y conservan R1. La elegibilidad no cambia.
+- Mensajes: format_players_messages() devuelve la lista. Corte SIEMPRE entre
+  bloques de partido, cada mensaje <= 3 800. Título y marcador en el primero;
+  "🏀 Destacados · {fecha} (continuación k/n)" en los siguientes; leyenda Q en
+  el último. Sin D-PROD-3 activo, la lista es [el mensaje de siempre].
+  format_players_message() (singular) devuelve el primero de la lista, como
+  pide el anexo 3a.
+- Escalera (apply_top5_layout): (1) completo en <= 4 mensajes; (2) más de 4 =
+  vuelta DECLARADA al top 2 con la línea "(dos destacados por equipo hoy por
+  longitud)" y la escalera vigente de D-PROD-2; (3) un bloque > 4 000 = ese
+  partido a top 2 (guarda inalcanzable, anexo 2). La escalera vieja ya no actúa
+  cuando el top 5 está activo.
+- data gana: highlights_top5, top5_fallback, games_top2_by_length,
+  players_short_teams y scoreboard_by_rank (desglose del marcador por rank).
+  El texto del marcador sigue siendo el agregado de todo lo publicado (anexo
+  1); el desglose sale de weekly_scoreboard.evaluate_by_rank, y evaluate() no
+  cambió.
+- Endpoint: la respuesta gana "players_messages" (lista). "message" y
+  "players_message" se conservan.
+- Monitores vivos (scripts/seguimiento_destacados.py), enmienda de D-PROD-3:
+  R1 rank 1-2 (< 72% = alerta, el monitor de siempre), R1 ranks 3-5 (propio),
+  línea rank 1-2 y línea rank 3 (propio); la línea revierte con 14 días
+  seguidos fuera de [40%, 60%].
+  HALLAZGO DECLARADO: el monitor de la LÍNEA pre-registrado en D-PROD-2 NO
+  EXISTÍA en el instrumento. La consulta ni siquiera leía pts_line, y la línea
+  se publica desde el 12-nov. Queda implementado aquí antes de su primer dato
+  evaluable.
+
+TESTS: 25 nuevos (tests/test_dprod3.py) con días REALES de 15, 13, 12 y 9
+partidos (fixture tests/fixtures/dprod3_top5_days.json, generado con el código
+de producción as-of 2026-11-17). Fijan:
+- 3 / 3 / 2 / 2 mensajes, todos <= 3 800;
+- cada partido entero en un solo mensaje y en el orden del día;
+- golden de v21 byte a byte como lista de un elemento antes de la activación;
+- línea solo en los ranks <= 3 y R1 en los cinco;
+- vuelta al top 2 con 28 partidos; bloque > 4 000 a top 2;
+- equipos cortos contados;
+- log con rank 1-5 y línea solo en los ranks <= 3;
+- desglose del marcador que suma el agregado;
+- los cuatro monitores.
+Ningún test existente se editó: los 181 de mensajes, destacados y servidor
+pasan sin cambios. Suite 1363 passed, 15 deselected (1338 + 25). Ruff: los 10
+avisos de nba_predictor son los mismos de HEAD; ninguno nuevo.
+
+DECISIONES DECLARADAS que el diseño no fijaba:
+(a) cada mensaje reserva en su presupuesto la leyenda Q y una cabecera de
+    continuación de una cifra (n <= 4 por el tope);
+(b) "players_short_teams" cuenta los LADOS de partido con menos de cinco
+    publicados;
+(c) en la vuelta al top 2, la línea declarada va bajo el título, donde ya va
+    la del recorte a top 1.
+
+PENDIENTE DE ADJUDICACIÓN, para la receta del deploy dormido: `data` gana
+cinco claves nuevas, así que la comparación "estricta salvo timestamps" de
+`data` contra v23 dará diferencia POR CONSTRUCCIÓN. Propuesta:
+- comparar `data` excluyendo esas cinco claves, que antes de la activación
+  deben valer False / False / [] / 0 / None;
+- scoreboard_by_rank se puebla solo en días con marcador;
+- `players_messages` contra v23 debe ser exactamente [players_message de v23]
+  (anexo 3b).
+
+SECUENCIA PROPUESTA (cada paso con su adelante; nada ejecutado):
+commit de Antonio -> build predictions-api:v24 desde el hash -> deploy dormido
+con la receta (comparación simultánea v23/v24 con ?date de un día de partidos
+anterior al 18-nov y con ?date=2026-11-18 solo en v24) -> tráfico -> cambio del
+workflow de n8n para recorrer players_messages, con disparo de prueba sobre un
+día de 13-15 partidos y verificación de los mensajes en el canal, ANTES del
+18-nov -> activación automática el 18-nov.
+
+## D-PROD-3 ADJUDICACIÓN DE LA COMPARACIÓN DEL DEPLOY DORMIDO v24 (Antonio,
+2026-11-02, registrada 2026-11-03T04:14Z = 22:14 CDMX del 2 de noviembre)
+
+Sustituye, para v24, la propuesta "PENDIENTE DE ADJUDICACIÓN" del bloque de
+arriba. La receta de deploy dormido (D-PROD-2, enmendada el 2026-10-29) sigue
+vigente en todo lo demás.
+
+1. LAS CINCO CLAVES NUEVAS DE `data`, con su valor por defecto (DailyResult,
+   nba_predictor/api/daily_predictions.py):
+     highlights_top5        False
+     top5_fallback          False
+     games_top2_by_length   []
+     players_short_teams    0
+     scoreboard_by_rank     None
+   REGLA: data_v24 sin esas cinco claves == data_v23 exacto, con los
+   timestamps normalizados (enmienda del 2026-10-29); y las cinco presentes en
+   data_v24 con su valor por defecto. Cualquier otra diferencia = la revisión
+   no recibe tráfico y se reporta.
+   NOTA DE CODE (no cambia la regla): scoreboard_by_rank se calcula siempre que
+   D-PROD-2 está activo y el día lleva marcador, aunque el top 5 no lo esté.
+   En las dos fechas de la comparación vale None por construcción (11-02 en
+   régimen, sin D-PROD-2; 11-12 es jueves y su semana ya tuvo partidos el 9,
+   10 y 11). Desde el lunes 2026-11-16 saldrá poblado en v24 antes de la
+   activación del top 5: es lo esperado, no una diferencia.
+2. players_messages_v24 == [players_message_v23]. Además, message y
+   players_message byte a byte, como siempre. Caso borde declarado: si
+   players_message_v23 es "" (día sin destacados), lo esperado es [].
+3. DOS FECHAS, las dos deben pasar: ?date=2026-11-12 y ?date=<fecha del día
+   del deploy>, que cae en el régimen de arranque (el régimen dura hasta el
+   2026-11-09). Las llamadas se hacen simultáneas contra v23 (URL canónica) y
+   v24 (URL de la etiqueta), y cuentan como disparos manuales de la ventana.
+4. CALENDARIO: el tráfico pasa a v24 esta semana, tras pasar la comparación y
+   antes del 2026-11-09. Desde el deploy, el dry-run nocturno añade
+   ?date=2026-11-18 (top 5 activo, fecha futura: sin PDF, feed caído
+   declarado; las filas que escribe quedan fuera por la regla de record).
+   Hasta que n8n recorra players_messages, el canal seguiría recibiendo solo
+   players_message, que es el PRIMER mensaje de la lista: el cambio del
+   workflow con disparo de prueba sigue siendo obligatorio antes del 18-nov.
+5. HALLAZGO REGISTRADO: el monitor de la línea 50/50 pre-registrado en
+   D-PROD-2 no existía en el instrumento. Verificado con git: en el commit de
+   api-v23 (3a2a661) y en HEAD (a6e4319), scripts/seguimiento_destacados.py
+   tiene 0 apariciones de pts_line y 0 de monitor_linea; la consulta ni
+   siquiera leía la columna. Precisión: el monitor vive en ese script, no en
+   la imagen de predictions-api, así que "no estaba en v23" se lee como "no
+   estaba en el código del tag api-v23". La línea se publica desde el
+   2026-11-12 y el monitor no habría tenido dato evaluable antes de esa
+   fecha, así que no se perdió ninguna evaluación.
+   ORIGEN DE "14 días seguidos fuera de [40%, 60%]": está en texto SELLADO, en
+   dos sitios. (a) D-EXP-12 (sellado 2026-10-28T21:38:50Z), CONSECUENCIA
+   ESCALONADA: "U50 fuera de [40%, 60%] durante 14 evaluaciones diarias
+   consecutivas = reversión declarada al formato vigente". (b) D-PROD-2 (diseño
+   sellado 2026-10-29T02:30:32Z), borrador, párrafo "Monitores": "Línea .5:
+   acierto sobre los últimos 100 publicados fuera de [40%, 60%] durante 14
+   evaluaciones seguidas = reversión declarada a mediana". Las adjudicaciones
+   de D-PROD-2 no lo tocan. NO es un parámetro fijado el 2026-11-03.
+   Lo que SÍ fijó Code al implementarlo, y queda declarado para que lo
+   confirmes o lo corrijas: "evaluación" = un día con partidos en que la
+   ventana de las últimas 100 líneas evaluadas está completa. Un día sin
+   partidos no es evaluación ni rompe la racha.

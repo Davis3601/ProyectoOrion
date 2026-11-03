@@ -139,6 +139,26 @@ def evaluate(
     return out
 
 
+def evaluate_by_rank(
+    record: list[dict[str, Any]],
+    played: dict[tuple[str, int], tuple[int, float]],
+    tricode_by_tid: dict[int, str],
+    season_start: date,
+) -> dict[int, dict[str, int]]:
+    """El mismo conteo de evaluate(), separado por rank (D-PROD-3, anexo inciso 1).
+
+    El marcador publicado cuenta TODO lo publicado, de cualquier rank, y su
+    texto reporta el agregado; este desglose viaja solo en `data`. Una fila
+    sin rank (log anterior a D-PRE-9) es rank 1. La suma por rank es el
+    agregado por construcción: cada fila cae en exactamente un rank.
+    """
+    grupos: dict[int, list[dict[str, Any]]] = {}
+    for r in record:
+        grupos.setdefault(int(r.get("rank") or 1), []).append(r)
+    return {k: evaluate(grupos[k], played, tricode_by_tid, season_start)
+            for k in sorted(grupos)}
+
+
 def _week_label(ini: date, fin: date) -> str:
     if ini.month == fin.month:
         return f"{ini.day}-{fin.day} {_MESES[fin.month - 1]}"

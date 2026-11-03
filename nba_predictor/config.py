@@ -112,6 +112,21 @@ SPLIT_MIN_GAMES: int = 5
 # Marcador semanal: mínimo de observaciones evaluables por métrica.
 SCOREBOARD_MIN_OBS: int = 50
 
+# ── D-PROD-3 (diseño sellado 2026-11-02T23:29:05Z + anexos; D-EXP-13 cerrado) ──
+# Cinco destacados por equipo, en 1 a 4 mensajes cortados entre partidos.
+# Activación por FECHA, como DPROD2_START_DATE: no antes del 18-nov, después del
+# estreno de D-PROD-2 (12-nov) y de su primer marcador (16-nov). Antes de esta
+# fecha el mensaje 2 es byte a byte el de v23 (top 2).
+TOP5_START_DATE: date = date(2026, 11, 18)
+HIGHLIGHTS_PER_TEAM_TOP5: int = 5
+# D-EXP-13, regla de contigüidad: la línea .5 cruzó su puerta en el rank 3 y no
+# en el 4 (52.07%) ni en el 5 (52.42%), así que llega hasta el rank 3. R1 cruzó
+# en los tres ranks nuevos: vale para los cinco. Los ranks 4 y 5 publican la
+# mediana redondeada con su R1 (anexo de adjudicación, lectura 1).
+LINE_MAX_RANK: int = 3
+# Tope de mensajes de destacados por día; más = vuelta declarada al top 2.
+PLAYERS_MAX_MESSAGES: int = 4
+
 # Cap de días de descanso. Más de una semana no añade frescura marginal
 # y los ~100 días de offseason distorsionarían rest_diff.
 REST_DAYS_CAP: int = 7

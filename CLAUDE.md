@@ -7833,3 +7833,87 @@ decisión, y a qué se refiere "inferior" en la expectativa (se presume que es
 el 25% inferior por R10 del ajuste 2, sin confirmar). El diseño base se añade
 como continuación de este bloque cuando llegue, y en todo caso antes del
 sellado de enero.]
+
+## D-PROD-3 DEPLOY DORMIDO v24 (2026-11-03, 20:10-20:16 CDMX = 2026-11-04T02:10Z
+-02:16Z): COMPARACIÓN IDÉNTICA EN LAS DOS FECHAS. Tráfico SIN mover
+
+DEPLOY: gcloud run deploy predictions-api con la imagen
+predictions-api:v24 (digest sha256:2987722e2f67c37e19ea3bf05c2d3648b1c909b6d5a1857a2b131c6819b647d0,
+commit 2860736), --no-traffic --tag=v24canary. Revisión nueva
+predictions-api-00027-paw (creada 2026-11-04T02:10:51Z), URL
+https://v24canary---predictions-api-6q3pf7wkua-vp.a.run.app. revisions
+describe: misma configuración que la vigente (predictions-api-sa,
+NBA_PREDICTOR_MODE=cloud, 1 CPU, 1Gi); solo cambia la imagen, que es el
+digest de v24. services describe: 100% sigue en predictions-api-00024-quq
+(v23); 00027-paw al 0% con la etiqueta v24canary. OBSERVACIÓN: la
+numeración salta de 00024 a 00027; revisions list no muestra ninguna 00025
+ni 00026. Sin causa investigada, no afecta a nada.
+
+COMPARACIÓN SIMULTÁNEA (regla adjudicada el 2026-11-03; script
+comparar_v24.py del scratchpad; respuestas crudas guardadas):
+  2026-11-12  2026-11-04T02:12:07Z  v23 200 en 44.3 s | v24 200 en 38.0 s
+    message           IDÉNTICO byte a byte (408 bytes)
+    players_message   IDÉNTICO byte a byte (1 141 bytes)
+    players_messages  OK: v24 trae [players_message de v23] (1 mensaje);
+                      v23 no tiene el campo
+    cinco claves      presentes en v24 con su valor por defecto (False,
+                      False, [], 0, None); ninguna en v23
+    data              0 diferencias crudas sin las cinco claves (la
+                      normalización del reloj no hizo falta: las dos
+                      peticiones leyeron el mismo minuto)
+  2026-11-03  2026-11-04T02:13:04Z  v23 200 en 1.4 s | v24 200 en 1.5 s
+    message           IDÉNTICO byte a byte (74 bytes): "🏀 Predicciones NBA ·
+                      3 nov 2026 / Sin partidos de temporada regular hoy."
+    players_message   IDÉNTICO ("" en los dos)
+    players_messages  OK: [] en v24, el caso borde declarado
+    cinco claves      con su valor por defecto; ninguna en v23
+    data              0 diferencias crudas
+VEREDICTO: TODO IDÉNTICO en las dos fechas. Por la regla, el tráfico NO se
+movió: queda a la espera del adelante de Antonio.
+
+HALLAZGO DE COBERTURA (no cambia el veredicto): el 2026-11-03 NO TIENE
+PARTIDOS de temporada regular. Verificado en el calendario archivado
+(scheduleLeagueV2 del 2026-10-28): 11-02 con 15 partidos 002, 11-03 sin
+ninguno, 11-04 con 14. Por eso esa comparación solo ejercitó la rama de
+descanso: ni el injury report, ni el modelo, ni los destacados en régimen.
+La fecha de régimen CON partidos no quedó comparada. Candidata, a adjudicar:
+?date=2026-11-04 (régimen, 14 partidos; fecha futura, así que sin PDF y con
+el feed caído declarado). La de 11-12 sí ejercitó el modo R1 con D-PROD-2
+activo y 4 partidos.
+
+FILAS DE LOG ESCRITAS (disparos manuales de la ventana, fuera de la franja
+12:50-13:30; predicted_at del 2026-11-03 en CDMX, así que la regla de record
+las excluye por fecha): 2026-11-12 -> filas de 4 partidos y sus destacados
+en ambos logs, una vez por revisión; 2026-11-03 -> ninguna (día sin
+partidos).
+
+PENDIENTE (cada paso con adelante): ¿comparación adicional de régimen con
+partidos? -> tráfico a 00027-paw (antes del 2026-11-09) -> tag api-v24 en
+2860736 -> dry-run nocturno con ?date=2026-11-18 -> workflow de n8n para
+players_messages con disparo de prueba, antes del 18-nov.
+
+COMPARACIÓN EXTRA ?date=2026-11-02 (2026-11-04T02:31:36Z = 20:31 CDMX del
+3-nov, fuera de la franja): v23 200 en 6.0 s | v24 200 en 6.0 s. message
+IDÉNTICO (74 bytes: "🏀 Predicciones NBA · 2 nov 2026 / Sin partidos de
+temporada regular hoy."), players_message IDÉNTICO ("" en los dos),
+players_messages OK ([]), cinco claves con su valor por defecto, data con 0
+diferencias crudas. Ninguna fila de log escrita (0 partidos).
+TRÁFICO NO MOVIDO, aunque la comparación salió idéntica. Razón: el encargo
+suponía que el 11-02 tenía 15 partidos y el PDF real archivado, y la
+respuesta tiene 0 partidos. El endpoint descarta los partidos ya terminados
+(nba_predictor/ingestion/future_schedule.py:123, gameStatus == 3 sin
+include_finished), así que una fecha PASADA siempre da la rama de descanso.
+Esta comparación, como la del 11-03, no probó nada del camino con partidos
+en régimen. Mover el tráfico sobre una premisa que resultó falsa se deja a
+la decisión de Antonio.
+QUÉ FECHA SÍ LO PROBARÍA: solo una fecha de régimen con partidos aún sin
+terminar. (a) ?date=2026-11-04 esta noche: régimen, 14 partidos, pero fecha
+futura (0 sondas, feed caído declarado), así que no toca el PDF; (b)
+?date=2026-11-04 mañana después de las 13:30 CDMX y antes del primer tipoff:
+régimen, partidos programados y el PDF real del día, el único caso que
+ejercita todo junto.
+Producción sigue al 100% en predictions-api-00024-quq (v23);
+predictions-api-00027-paw (v24, commit 2860736, digest
+sha256:2987722e2f67c37e19ea3bf05c2d3648b1c909b6d5a1857a2b131c6819b647d0) al 0%
+con la etiqueta v24canary. El dry-run nocturno NO se amplió a 2026-11-18,
+porque ese paso dependía del tráfico.

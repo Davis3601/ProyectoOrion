@@ -8575,3 +8575,5 @@ sola llamada a cada uno; ningún error de Telegram en los logs de n8n. Llegada a
 canal: PENDIENTE de confirmación de Antonio (el 200 no prueba la entrega).
 FILAS: 4 + 16 nuevas a las 21:12:22Z. La servida de record sigue siendo la del cron
 (19:00:47Z = 13:00:47 CDMX, 00028-wup); la del reenvío queda fuera por hora.
+ENTREGA CONFIRMADA (Antonio, 2026-12-28): los dos mensajes del reenvío llegaron al
+canal.

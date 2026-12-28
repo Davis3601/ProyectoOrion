@@ -8577,3 +8577,26 @@ FILAS: 4 + 16 nuevas a las 21:12:22Z. La servida de record sigue siendo la del c
 (19:00:47Z = 13:00:47 CDMX, 00028-wup); la del reenvío queda fuera por hora.
 ENTREGA CONFIRMADA (Antonio, 2026-12-28): los dos mensajes del reenvío llegaron al
 canal.
+
+## D-EXP-7b FASE 0 (2026-12-28T21:44:47Z): CON RESOLUCIÓN. Umbral de la puerta: 3%
+
+Script scripts/experiment_destacados_d7b.py (d7 solo se importa), 3 tests nuevos;
+suite completa no repetida (no se toca el paquete). Salida:
+data/experiment_destacados_d7b/fase0.json.
+CONTROL: PASA. n = 22 745 y mejora 3.56%, idénticos al barrido de D-EXP-7.
+SELLADO (primaria de D-EXP-7, puntos): sd pareada 1.907; MAE de B0 6.283; con
+n = 3 800, MDE 0.087 puntos = 1.38%. Umbral = max(3%, 1.38%) = 3%: manda el 3%.
+n ESPERADO, revisado: 1 144 evaluados en 323 partidos (10-nov a 27-dic) = 3.54 por
+partido; quedan 1 076 partidos desde el 10-nov hasta el final -> ~3 811.
+DESCRIPTIVO: agrupar por jugador no cambia el error (efecto de diseño medio 0.99,
+entre 0.68 y 1.29 por temporada); la cota no era optimista en la práctica. Sin
+arranque: mejora 3.50%, MDE 1.36%.
+PROBABILIDAD DE CRUZAR según la mejora REAL en 2026-27 (sin arranque): 2.0% -> 2%;
+2.5% -> 15%; 3.0% -> 50%; 3.5% -> 85%; 4.0% -> 98%. Sin mejora real: 0%.
+LECTURA: el experimento distingue de sobra una mejora real de cero; lo incierto es
+si supera el 3%. La mejora histórica sin arranque por temporada va de 2.97% a 4.32%,
+la más baja en 2025-26, y es optimista: el 8 se eligió viendo esos datos.
+LECTURA DEL 31-DIC: con ~1 250 filas el MDE sube a ~2.4%. No adjudica.
+INCIDENTE: la primera corrida se detuvo sola; load_frame trae 2026-27 de la nube y
+el bloqueo saltó antes de calcular C2. Corregido descartando esas filas al cargar.
+C2 no se ha calculado para ningún partido de 2026-27.

@@ -8498,3 +8498,80 @@ victoria no se toca). Ruff limpio.
 PENDIENTE PARA EL TOP 5 (2027-01-11 provisional): M no está medido en los ranks
 3-5. Medirlo exige su propio pre-registro; si no, saldrán sin rango.
 PENDIENTE: auditoría humana de las 30 filas de D-EXP-15.
+
+## D-EXP-15 AUDITORÍA CERRADA (2026-12-28): 30/30, SIN HALLAZGOS QUE FRENEN v26
+
+INFORME aportado por Antonio, cotejado contra NBA.com fila por fila: puntos reales,
+jugador, fecha y game_id 30/30; mediana y R0 de los 10 partidos anteriores 30/30;
+dispersión y minutos 30/30; los 4 traspasos con partidos de los dos equipos (3 TOR
++ 7 IND, 7 DAL + 3 BKN, 1 UTA + 9 CLE, 2 HOU + 8 BKN); Q = 1 documentado 5/5. Ningún
+partido auditado entra en su propia ventana.
+SU ÚNICA RESERVA, LAS BAJAS, queda resuelta por Code con el desglose por compañero
+(datos locales del corte publish): las 30 cifras se reproducen. Bane, 80.1 =
+Kennard 21.5 + Morant 17.1 + Smart 19.9 + Ziaire Williams 21.6.
+Los tres ceros con un ausente importante (Gordon con Durant, Herro con Adebayo,
+Mathurin con Siakam) son correctos: a la hora del corte figuraban Questionable y
+solo cuenta Out. Es la información que tendrá producción a las 13:00.
+LÍMITE QUE ESTO ENSEÑA: las bajas confirmadas después del corte no entran. La
+cobertura medida ya lo incluye, porque el histórico usa el mismo corte.
+Los 7 fallos de M en la muestra (23/30) son todos por debajo del rango. En una
+muestra elegida por fronteras no mide la cobertura; el informe sugiere revisar el
+límite inferior con jugadores que vuelven de una ausencia: idea para un
+pre-registro futuro, no un cambio de M.
+
+## FALLO DE ENTREGA 2026-12-28 (registrado 13:10 CDMX): predicción correcta,
+Telegram inaccesible. SEGUNDO fallo de la ventana
+
+Primera publicación con v25 (00028-wup): API 200 en 47.5 s, sin errores de memoria;
+4 filas en predictions_log y 16 en player_predictions_log a las 19:00:47Z (16 con
+línea y con rango, 1 split, ningún "#"). La predicción de record existe.
+ENTREGA: n8n registró "connect ETIMEDOUT 149.154.166.110:443" (IP de Telegram) a las
+19:02:57Z en el nodo de Telegram, ~127 s después de la respuesta de la API, y el
+webhook respondió 200 en 175.4 s. A diferencia del ECONNRESET del 2026-10-18 (la
+petición había salido y el mensaje llegó), aquí la conexión NO se estableció: lo más
+probable es que no se enviara ninguno de los dos mensajes. PENDIENTE: confirmación
+de Antonio en el canal.
+CÓMO SE VIO: por la latencia (175 s contra 43-111 s habituales). El Scheduler y n8n
+marcan 200, igual que el 12-dic. En los logs de n8n desde el 28-nov no hay más
+errores de entrega que el 12 y el 28-dic.
+GATE (a): sería el segundo día fallido de 72 (97.2%, por encima del 95%). Un reenvío
+manual sirve al canal, pero sigue contando como fallo de autonomía.
+
+## DEPLOY v26 (2026-12-28, 13:31-13:36 CDMX): EN PRODUCCIÓN. El rango M se activa
+solo el 2026-12-30. Congelamiento reiniciado
+
+ADELANTE de Antonio con el commit hecho: 1c3ccbc (árbol limpio antes del build).
+BUILD f8ab5363-23da-4c1f-83b6-6cc04211cfa7, imagen predictions-api:v26, digest
+sha256:3e7da88feb2b540b109555af4008a7e2afdb493b55680db882e3fa0164ca1b8d.
+REVISIÓN predictions-api-00031-sif, 2Gi, configuración heredada; desplegada con
+--no-traffic --tag=v26canary; después 100% del tráfico y etiqueta retirada. Tag
+local api-v26 en 1c3ccbc. La numeración salta de 00028 a 00031, como ya pasó con
+00027; sin causa investigada.
+COMPARACIÓN (disparos manuales, 2026-12-28T19:32:00Z, simultáneos):
+  ?date=2026-12-29  v25 200 en 74.9 s | v26 200 en 79.9 s
+      message, players_message y players_messages IDÉNTICOS byte a byte; data
+      idéntica (reloj normalizado) salvo la clave nueva highlights_range_m = False
+  ?date=2026-12-30  v26 200 en 67.8 s: rango M activo, 24 destacados con línea y 0
+      con rango (feed caído por fecha futura, regla acordada), título "(últimos 10 ·
+      línea 50/50)" sin "80%", ningún "#"
+En los logs de la revisión, ningún error ni "Rango M sin contexto de equipo": las
+stats de equipo cargan en la nube.
+LÍMITE: el cálculo del rango con PDF real solo se ha ejercitado en local (ensayo del
+27-dic y equivalencia 1 144/1 144). En producción se estrena el 30-dic a las 13:00.
+PRE-REGISTRO 2026-12-29: título "(línea 50/50 y rango de sus últimos 10)", sin
+"80%". PRE-REGISTRO 2026-12-30: título con "80%"; rango en los rank 1-2 con ventana
+de 10 de los partidos con reporte completo, y sin rango en los NYS.
+ROLLBACK: predictions-api-00028-wup (v25).
+
+## REENVÍO MANUAL DEL 2026-12-28 (15:11 CDMX)
+
+Antonio confirmó que a las 13:00 NO llegó ningún mensaje al canal: el 28-dic queda
+como FALLO DE AUTONOMÍA (segundo de la ventana, con el 12-dic) y autorizó reenviar.
+DISPAROS MANUALES (fuera de 12:50-13:30, antes del primer partido):
+  ~2026-12-28T21:10Z    nba-warmup-daily (n8n frío; flujo activado a las 21:10:59Z)
+  2026-12-28T21:11:40Z  nba-publish-daily, UNA vez
+RESULTADO: webhook 200 en 44.6 s; predictions-api 200 en 42.5 s (00031-sif, v26); una
+sola llamada a cada uno; ningún error de Telegram en los logs de n8n. Llegada al
+canal: PENDIENTE de confirmación de Antonio (el 200 no prueba la entrega).
+FILAS: 4 + 16 nuevas a las 21:12:22Z. La servida de record sigue siendo la del cron
+(19:00:47Z = 13:00:47 CDMX, 00028-wup); la del reenvío queda fuera por hora.

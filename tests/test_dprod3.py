@@ -20,7 +20,7 @@ import importlib.util
 import inspect
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -91,7 +91,8 @@ def _lineas_jugador(mensajes: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 def test_constantes_selladas():
-    assert TOP5_START_DATE == date(2026, 11, 18)
+    # Diferida el 2026-11-30 (Antonio): el 18-nov pasó sin activar.
+    assert TOP5_START_DATE == date(2027, 1, 11)
     assert HIGHLIGHTS_PER_TEAM_TOP5 == 5
     assert LINE_MAX_RANK == 3            # D-EXP-13: contigüidad de la línea
     assert PLAYERS_MAX_MESSAGES == 4
@@ -171,18 +172,18 @@ def _attach(target: date):
 
 
 def test_activacion_por_fecha():
-    antes, ex_antes = _attach(date(2026, 11, 17))
+    antes, ex_antes = _attach(TOP5_START_DATE - timedelta(days=1))
     assert ex_antes["dprod2"] is True and ex_antes["top5"] is False
     assert sorted(p.rank for p in antes.players) == [1, 1, 2, 2]
 
-    hoy, ex_hoy = _attach(date(2026, 11, 18))
+    hoy, ex_hoy = _attach(TOP5_START_DATE)
     assert ex_hoy["top5"] is True
     for lado in ("home", "away"):
         assert [p.rank for p in hoy.players if p.team == lado] == [1, 2, 3, 4, 5]
 
 
 def test_linea_hasta_el_rank_3_y_r1_en_los_cinco():
-    gp, _ = _attach(date(2026, 11, 18))
+    gp, _ = _attach(TOP5_START_DATE)
     assert len(gp.players) == 10
     for p in gp.players:
         assert p.games_in_window == 10

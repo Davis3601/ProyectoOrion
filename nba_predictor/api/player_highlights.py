@@ -358,10 +358,20 @@ def observed_this_season(
     hist_pgs: "pd.DataFrame",
     roster_signals: "pd.DataFrame",
     target_date: date,
+    include_preseason: bool = True,
 ) -> set[int]:
     """Jugadores VISTOS en la temporada de target_date: una fila de temporada
     regular desde su inicio, o una señal de plantilla (pretemporada o injury
     report).
+
+    include_preseason=False (fuera del régimen de arranque, regla del
+    2026-11-30): la pretemporada deja de contar; solo cuentan las filas de
+    temporada regular y el injury report. Caso real: Kennedy Chandler (PHX) y
+    Kevin Porter Jr. (MIL) salieron como destacados todo noviembre sin jugar
+    un solo partido; su única observación de 2026-27 era la pretemporada. El
+    injury report SÍ cuenta porque nombra a quien sigue en la plantilla:
+    Brandon Ingram (LAC) volvió de lesión el 23-nov sin partidos previos de la
+    temporada, figurando a diario en el reporte, y jugó 27 minutos ese día.
 
     D-PRE-10: un jugador sin ninguna observación de la temporada en curso no es
     candidato, aunque sus filas de abril caigan dentro de los 250 días de
@@ -378,9 +388,10 @@ def observed_this_season(
     inicio, _ = season_window(season_of(target_date))
     corte = pd.Timestamp(inicio)
     jugados = hist_pgs.loc[pd.to_datetime(hist_pgs["game_date"]) >= corte, "player_id"]
-    vistos = roster_signals.loc[
-        pd.to_datetime(roster_signals["game_date"]) >= corte, "player_id"
-    ]
+    senales = roster_signals[pd.to_datetime(roster_signals["game_date"]) >= corte]
+    if not include_preseason:
+        senales = senales[senales["source"] != "preseason"]
+    vistos = senales["player_id"]
     return {int(p) for p in jugados} | {int(p) for p in vistos}
 
 
@@ -396,6 +407,7 @@ def rank_team_candidates(
     roster_signals: "pd.DataFrame | None" = None,
     mode: str | None = None,
     line: bool = False,
+    r1_range: bool = True,
 ) -> list[dict[str, Any]]:
     """Candidatos de UN equipo, ordenados por minutos rolling descendente.
 
@@ -448,7 +460,11 @@ def rank_team_candidates(
         actuales = actuales[actuales["game_date"] >= corte]
     del_equipo_hoy = {int(p) for p in actuales["player_id"]}
     if target_date is not None and roster_signals is not None and not roster_signals.empty:
-        del_equipo_hoy &= observed_this_season(hist_pgs, roster_signals, target_date)
+        # Regla del 2026-11-30: fuera del régimen de arranque (modo R1) la
+        # pretemporada ya no es observación suficiente.
+        del_equipo_hoy &= observed_this_season(
+            hist_pgs, roster_signals, target_date, include_preseason=mode != MODE_R1
+        )
     if not del_equipo_hoy:
         return []
 
@@ -470,6 +486,13 @@ def rank_team_candidates(
         # selección: el orden sigue siendo por minutos rolling.
         if mode == MODE_REGIMEN and target_date is not None:
             stats.update(regime_center(filas, target_date, window))
+        elif mode == MODE_R1 and not r1_range:
+            # R1 retirado (R1_RANGE_END_DATE): el rango es el [mín, máx] que ya
+            # trae player_window_stats, también con 3-9 jugados, porque el título
+            # ya no promete cobertura (el alcance de D-PRE-11b era ese título).
+            # La línea 50/50 sigue exigiendo la ventana completa.
+            if line and stats["games_in_window"] == window:
+                stats["pts_line"] = pts_line(stats["pts_median"])
         elif mode == MODE_R1:
             r1 = r1_pts_range(filas, window)
             if r1 is not None:
@@ -508,6 +531,7 @@ def build_game_highlights(
     mode: str | None = None,
     dprod2: bool = False,
     line_max_rank: int | None = None,
+    r1_range: bool = True,
 ) -> list["PlayerHighlight"]:
     """Top `per_team` por equipo (D-PRE-9: 2; D-PROD-3: 5) como PlayerHighlight.
 
@@ -522,6 +546,8 @@ def build_game_highlights(
     la línea por rank y la regla de contigüidad la dejó en los ranks 1 a 3; del
     4 en adelante el centro publicado vuelve a ser la mediana entera. R1 no se
     toca: cruzó en los cinco ranks. None = sin tope (comportamiento de D-PROD-2).
+
+    `r1_range` False (desde R1_RANGE_END_DATE): rango [mín, máx], no R1.
     """
     salida: list["PlayerHighlight"] = []
     for team_id, lado in ((home_team_id, "home"), (away_team_id, "away")):
@@ -529,6 +555,7 @@ def build_game_highlights(
             hist_pgs, team_id, statuses_by_tid.get(team_id, {}), window, min_games,
             target_date=target_date, recency_days=recency_days,
             roster_signals=roster_signals, mode=mode, line=dprod2,
+            r1_range=r1_range,
         )
         if not candidatos:
             # Plantel renovado por completo, expansión, o todos excluidos por

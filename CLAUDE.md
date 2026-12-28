@@ -7016,6 +7016,8 @@ no 00022-mek.]
 TABLA DE DRY-RUNS (?date=2026-11-12, URL canónica, disparos manuales):
   inicio (UTC)          revisión    status  latencia  partidos  dest.  con .5 / ventana 10  cortas  splits  marcador  "#"  mensaje 2  escalón       filas pred / jug
   2026-10-30T07:11:47Z  00024-quq   200     48.0 s    4         16     16 / 16              0       0       ausente   0    1 076      1 (completo)  4 / 16
+  2026-11-04T02:36:21Z  00024-quq   200     33.2 s    4         16     16 / 16              0       0       ausente   0    1 063      1 (completo)  4 / 16
+  2026-11-11T19:36:34Z  00024-quq   200     31.9 s    4         16     16 / 16              0       0       ausente   0    1 089      1 (completo)  4 / 16
 
 PRE-REGISTRO EN VIVO:
 - 2026-11-10 y 11-11 (R1, antes de la activación): mensaje 2 con el título
@@ -7917,3 +7919,334 @@ predictions-api-00027-paw (v24, commit 2860736, digest
 sha256:2987722e2f67c37e19ea3bf05c2d3648b1c909b6d5a1857a2b131c6819b647d0) al 0%
 con la etiqueta v24canary. El dry-run nocturno NO se amplió a 2026-11-18,
 porque ese paso dependía del tráfico.
+
+## D-PROD-2: DESVIACIÓN DECLARADA DEL PLAN DE DRY-RUNS + HALLAZGO DE BAJAS
+VACÍAS (Antonio, 2026-11-11; registrado 2026-11-11T19:31Z = 13:31 CDMX)
+
+DESVIACIÓN DEL PRE-REGISTRO D-PROD-2 (adjudicación f: "cinco antes del
+12-nov"): antes del 12-nov se hacen 3 dry-runs de ?date=2026-11-12, no 5.
+Dos ya hechos y limpios (tabla de dry-runs: 2026-10-30T07:11:47Z y
+2026-11-04T02:36:21Z, este último en la noche del 3-nov). El tercero es esta
+noche (11-nov). Entre el 4 y el 10-nov no hubo ninguno: verificado en
+predictions_log y player_predictions_log, sin filas con predicted_at en una
+fecha CDMX distinta de su game_date desde el 2026-11-04. La activación del
+12-nov NO cambia: sigue por la constante DPROD2_START_DATE dentro de v23
+(predictions-api-00024-quq, 100% del tráfico).
+
+HALLAZGO: en las publicaciones de record del 10 y 11-nov hay partidos con
+CERO bajas aplicadas en los dos equipos: MIL@NYK (10-nov), OKC@POR y
+ORL@UTA (11-nov). predictions_log no permite distinguir "sin bajas" de
+"reporte pendiente" (NYS): absences_applied es {"home":[],"away":[]} en
+ambos casos y el flag NYS no se registra en el log. PENDIENTE para v25
+(bloque checks).
+
+COMPARACIÓN v23 vs v24canary CON ?date=2026-11-11 (llamadas simultáneas a
+las 2026-11-11T19:31:09Z = 13:31 CDMX, fuera de la franja; disparos
+manuales de la ventana con la fecha del día). Primera comparación con
+partidos sin terminar y PDF real del día. Tráfico NO movido, como se pidió.
+  v23 200 en 67.2 s | v24 200 en 77.5 s
+  message           IDÉNTICO byte a byte (1 666 bytes)
+  players_message   IDÉNTICO byte a byte (2 773 bytes)
+  players_messages  OK: v24 trae [players_message de v23] (1 mensaje); v23
+                    no tiene el campo
+  cinco claves      presentes en v24 con su valor por defecto (False,
+                    False, [], 0, None); ninguna en v23
+  data              0 diferencias crudas sin las cinco claves
+  CONFIRMADO: 10 partidos en los dos; modo r1; highlights_dprod2 False;
+  feed_down False (se usó el PDF del 11-nov); started_at_publish False en
+  los 10. La llamada descubrió y archivó el corte 2026-11-11_02_30PM.pdf
+  (creado en GCS a las 19:31:25Z); la publicación de las 13:01 usó el
+  02_00PM. Filas escritas: 10 + 40 por revisión, con predicted_at 13:32
+  CDMX. La servida de record sigue siendo la del cron (13:01:21, dentro de
+  [12:50, 13:30]).
+VEREDICTO: TODO IDÉNTICO. El camino R1 con PDF real queda comparado. El
+régimen con partidos ya no se puede comparar: terminó el 9-nov y no vuelve
+hasta octubre de 2027.
+DATO PARA EL HALLAZGO DE BAJAS VACÍAS: en esta respuesta, OKC@POR y ORL@UTA
+llevan nys_tricodes con los DOS equipos (POR y OKC; UTA y ORL). Con el corte
+02_30PM, sus cero bajas son "reporte pendiente", no "sin bajas": data sí lo
+distingue y predictions_log no. Para la publicación de record (corte
+02_00PM) es muy probable lo mismo, pero no está verificado. MIL@NYK del
+10-nov no se puede resolver con esta llamada.
+
+DRY-RUN 3 DE 5 (2026-11-11T19:36:34Z = 13:36 CDMX, fuera de la franja;
+disparo manual de la ventana; fila añadida a la tabla de dry-runs de
+D-PROD-2): 00024-quq, ?date=2026-11-12, 200 en 31.9 s. Escalón 1 (formato
+completo). Título "(últimos 10 · línea 50/50 y rango de puntos al 80%)".
+Líneas .5: 16 de 16 destacados (todos con ventana de 10; ninguno de
+ventana corta). Cabecera de marcador ausente. Cero "#". feed_down True por
+fecha futura ("0 sondas"), modo r1, highlights_dprod2 True, model_version
+v1_logistic_bclean_2026-11-07. Filas: 4 en predictions_log y 16 en
+player_predictions_log, con predicted_at del 11-nov (la regla de record las
+excluye).
+DOS PUNTOS QUE NO CUADRAN CON LO PEDIDO (reportados, sin corregir):
+(1) players_messages == [players_message] NO SE PUEDE COMPROBAR contra
+    00024-quq: v23 no emite el campo (la respuesta trae solo message,
+    players_message y data). Esa igualdad solo existe en v24; se comprobó
+    contra v24canary en la comparación de las 13:31 de hoy.
+(2) "Split ↳ presente solo en rank 1" no se pudo ejercitar: 0 splits en el
+    mensaje y en data, porque el 12-nov es fecha futura sin PDF y no hay
+    bajas desde las que calcular un split. No hay ningún split en un rank
+    distinto de 1, pero tampoco en el 1: la verificación queda vacía hasta
+    el primer día con PDF real y D-PROD-2 activo (12-nov en vivo).
+
+ARNÉS D-PROD-2 CON EL PDF REAL DEL 2026-11-11 (2026-11-11T19:41Z = 13:41
+CDMX; solo lectura y ejecución local, CloudDataStore explícito, save_raw
+False, sin escritura en BigQuery ni en GCS).
+DESVIACIÓN DECLARADA: scripts/arnes_dprod2.py tal cual FALLA con IndexError
+(sched[0]) porque arma el calendario desde la tabla games, que solo tiene
+partidos JUGADOS; los de hoy no estarán hasta la ingesta de mañana a las
+12:00 UTC. Se corrió un envoltorio en el scratchpad (arnes_1111.py) con la
+MISMA secuencia del arnés (el _fetch_absences del endpoint con el blob
+archivado, _attach_highlights con modo R1 y D-PROD-2 forzados,
+apply_players_length_budget, format_players_message), cambiando solo la
+fuente del calendario: fetch_future_schedule, el camino del endpoint. El
+script del repo no se tocó. Para fechas pasadas el arnés sigue sirviendo;
+para el día en curso no.
+ENTRADA: corte más reciente archivado, 2026-11-11_02_30PM.pdf (94 221
+bytes): 67 jugadores con estatus, 47 Out, 4 NYS, 0 equipos sin resolver.
+Calendario CDN: 10 partidos.
+RESULTADO:
+  splits                0 (ninguno en ningún rank)
+  splits fuera de rank 1 ninguno (vacuamente: no hubo splits)
+  mensaje 2             escalón completo, 2 660 caracteres (2 661 unidades
+                        UTF-16), bajo 4 096
+  destacados            40, de ellos 39 con línea .5 (el otro, ventana
+                        corta)
+DIAGNÓSTICO, cada rank 1 contra cada compañero Out con rolling >= 25 (11
+pares; ninguno cumple >= 5 con y >= 5 sin en los últimos 20 con el equipo):
+  IND Andrew Nembhard  vs Tyrese Haliburton (32.94)  con 3  / sin 17
+  TOR RJ Barrett       vs Scottie Barnes    (33.27)  con 18 / sin 2
+  TOR RJ Barrett       vs Kawhi Leonard     (30.34)  con 2  / sin 8
+  BOS Jayson Tatum     vs Devin Carter      (28.63)  sin filas con BOS
+  BOS Jayson Tatum     vs Paul George       (30.11)  con 9  / sin 1
+  SAS Dylan Harper     vs Tobias Harris     (25.67)  sin filas con SAS
+  MIL Kevin Porter Jr. vs Myles Turner      (26.58)  con 16 / sin 4
+  LAL Austin Reaves    vs Quentin Grimes    (25.94)  con 11 / sin 0
+  BKN Julius Randle    vs Ben Saraf         (25.73)  con 1  / sin 9
+  GSW Yaxel Lendeborg  vs Jimmy Butler III  (29.67)  con 0  / sin 11
+  GSW Yaxel Lendeborg  vs Moses Moody       (31.05)  con 0  / sin 11
+LECTURA: con las reglas vigentes, hoy no habría ningún split. Es coherente
+con el hallazgo 3 de D-PROD-2 (muchos menos splits que el 20% supuesto en el
+presupuesto): a 3 semanas de temporada la ventana de 20 con el equipo actual
+todavía mezcla dos temporadas y, para traspasados y novatos, le faltan
+partidos con o sin el compañero. "Split solo en rank 1" sigue sin
+ejercitarse con datos reales; queda para el primer día en vivo que lo
+produzca.
+LATERAL: el NameIndex dejó "Saunders,Richie" sin match (normalizado
+"richie saunders"), un nombre del PDF de hoy que no está en el catálogo
+players. Es la limitación (d) de la lista cerrada; su estatus no se
+inspeccionó.
+
+## ESTADO 2026-11-11 -> 2026-11-30 (registrado 2026-11-30, 12:00 CDMX; solo
+lectura): el sistema publicó solo sin fallos; el top 5 NO se activó
+
+HUECO DECLARADO: entre el 11-nov y el 30-nov no hubo sesión de trabajo. Ningún
+paso manual pendiente se ejecutó; lo autónomo siguió corriendo.
+
+LO AUTÓNOMO (verificado):
+- Publicación de record todos los días con partidos del 11 al 29-nov, entre
+  13:00:44 y 13:01:35 CDMX, servida por predictions-api-00024-quq (v23). El
+  26-nov (Acción de Gracias) sin partidos 002. Último disparo del Scheduler:
+  warmup 2026-11-29T18:58:05Z y publish 19:00:02Z, sin código de error.
+- Cero ejecuciones fallidas de Cloud Run Jobs desde el 11-nov.
+- Ingesta: games con 296 partidos de 2026-27, último 2026-11-29. Reentrenos por
+  cadencia: v1_logistic_bclean_2026-11-07, 11-14, 11-21 y 11-28.
+- market_odds: publish 909, evening 819, late 755 filas; última captura late
+  2026-11-30T02:40:15Z; 0 filas con capture_ts >= commence_time.
+- D-PROD-2 ACTIVADO el 2026-11-12 por la constante, como estaba previsto:
+  desde ese día todos los destacados de la servida de record llevan pts_line;
+  splits 2-8 por día, TODOS en rank 1 (0 fuera de rank 1 en 18 días). Con eso
+  queda ejercitada en vivo la regla "split solo en rank 1" que el arnés del
+  11-nov no pudo ejercitar. max(rank) = 2 todos los días.
+- Marcador semanal: los lunes 16 y 23-nov debió salir; el texto no está en
+  logs (la API no exporta el cuerpo). Confirmación en el canal: Antonio.
+
+LO QUE NO OCURRIÓ:
+- El tráfico NUNCA pasó a v24: 100% en 00024-quq (v23); 00027-paw (v24) al 0%
+  con la etiqueta v24canary. Tag api-v24 inexistente. n8n sin el cambio para
+  players_messages.
+- CONSECUENCIA: el top 5 (TOP5_START_DATE = 2026-11-18) no se activó; su
+  código solo existe en v24. No es fallo de publicación sino activación no
+  ejecutada. ATENCIÓN para retomar: como la fecha ya pasó, mover el tráfico a
+  v24 enciende el top 5 en la siguiente publicación; con n8n sin cambiar, en
+  días de 7+ partidos (2-3 mensajes de destacados) el canal recibiría solo el
+  primero. Orden seguro: n8n primero (que acepte también la lista de un solo
+  elemento de v23), disparo de prueba, después tráfico y tag.
+
+MONITORES DE LOS DESTACADOS (scripts/seguimiento_destacados.py --hasta
+2026-11-29; detalle en data/seguimiento_destacados/2026-10-21_2026-11-29.json):
+  r1_rank_1_2     cobertura últimos 100 = 78%, veredicto ok (umbral 72%).
+                  Acumulado desde el 10-nov con ventana de 10: 419/519 = 80.7%.
+  linea_rank_1_2  acierto últimos 100 = 42%, días fuera seguidos 0, ok
+                  (banda [40%, 60%]). Acumulado desde el 12-nov: 227/463 =
+                  49.0%; por semana ISO 46: 50/98, 47: 95/186, 48: 82/179.
+  r1_ranks_3_5 y linea_rank_3: insuficiente (top 5 no activo; 0 filas).
+  Ninguna regla de reversión activada. Nota: los últimos 100 de la línea
+  están a 2 pp del borde inferior; vigilar.
+  Global 21-oct -> 29-nov: 1 106 destacados, 984 evaluados, cobertura del
+  rango publicado 795/984 = 80.9%.
+  NO EVALUABLES: 122/1 106 = 11.0% (desde el 01-nov: 74/832 = 8.9%), bajo el
+  15% de la enmienda de D-EXP-7b.
+
+HALLAZGO — DOS DESTACADOS FANTASMA DURANTE TODO NOVIEMBRE:
+  Kennedy Chandler (PHX): publicado 15 de 15 veces desde el 01-nov y no jugó
+    ninguna. Cero filas de temporada regular 2026-27 (ni siquiera activado);
+    señales: 5 de pretemporada con PHX (última 2026-10-16); sus 11 partidos
+    2025-26 son con UTA (último 2026-04-10). No figura en el injury report de
+    PHX (verificado el 27 y el 29-nov). Es candidato por la observación de
+    pretemporada (D-PRE-10) y por sus minutos de abril dentro de los 250 días:
+    seguirá saliendo hasta el ~2026-12-16 (2026-04-10 + 250) salvo que
+    aparezca en el PDF o juegue.
+  Kevin Porter Jr. (MIL): publicado 14 de 14 veces desde el 01-nov y no jugó
+    ninguna. Desde el corte 2026-11-27_11_45PM figura en el injury report bajo
+    ORLANDO MAGIC (Out, "Return to Competition Reconditioning"; 4 señales
+    injury_report con team_id 1610612753); el 11-27 a las 14:00 no aparecía
+    en la sección de MIL. Desde el 28-nov ya no sale como destacado de MIL (la
+    señal funcionó). Causa del cambio de equipo no verificada.
+  Sin estos dos, los no evaluables desde el 01-nov caen de 8.9% a 5.6%
+  (45/803).
+  CLASIFICACIÓN: es la limitación (b) de la lista cerrada ("jugador con
+  observación esta temporada que después es cortado o deja de jugar") y el
+  mensaje 2 está fuera del gate (b) (adjudicación del 2026-10-26). No
+  computa. Pero es un defecto visible de producto: un jugador que no juega,
+  publicado a diario un mes. Remedio posible (CAMBIO DE CONTRATO, decisión de
+  Antonio, no se toca durante la ventana sin adelante): exigir al menos una
+  fila de temporada regular de la temporada en curso (activado) tras N días
+  de temporada, o excluir a quien no aparece en los últimos K partidos de su
+  equipo.
+
+VERIFICACIÓN 2026-11-30 (solo lectura, 13:49 CDMX): publicación de record
+sin novedad. warmup 18:58:09Z -> 200; publish 19:00:03Z -> 200 a las
+19:01:19Z; predictions-api 200 en 73.4 s (00024-quq, v23), dentro del rango
+medido en la ventana. predictions_log: 7 filas a las 19:01:06Z, model_version
+v1_logistic_bclean_2026-11-28 en las 7. player_predictions_log: 28 filas,
+max_rank 2, 28 con línea .5, 1 split (en rank 1), 0 nombres "#". Lunes: el
+marcador semanal (semana 23-29 nov) no es visible en logs; Antonio lo
+confirma en el canal.
+
+## D-PRE-12 (2026-11-30): la pretemporada deja de contar como observación
+fuera del régimen de arranque. Top 5 DIFERIDO. Código listo, SIN desplegar
+
+ADELANTE: Antonio, 2026-11-30 ("Hazlo"), sobre la recomendación de arreglar ya
+los destacados fantasma y dejar el top 5 para enero. Cambio de contrato del
+mensaje 2 (fuera del gate b, adjudicación del 2026-10-26).
+
+REGLA (acota D-PRE-10): en modo R1 (fuera de los 21 días de arranque), un
+candidato debe tener en la temporada en curso una fila de temporada regular
+(cualquier minuto) o una señal de INJURY REPORT. La señal de pretemporada ya no
+basta. En el régimen de arranque, con mode None y sin señales cargadas, nada
+cambia.
+DISEÑO, CORREGIDO CON DATOS ANTES DEL CÓDIGO: la primera versión ("al menos un
+partido de temporada regular") habría quitado a Brandon Ingram (LAC) el
+2026-11-23, el día de su regreso de lesión. Ese día no tenía filas de 2026-27,
+figuraba a diario en el injury report de LAC y jugó 27.45 minutos. El injury
+report sigue contando porque nombra a quien sigue en la plantilla.
+MEDIDO sobre los 596 destacados publicados (servida de record) del 10 al
+30-nov: la regla quita EXACTAMENTE 20 (Kevin Porter Jr. MIL 10, del 10 al
+27-nov; Kennedy Chandler PHX 10, del 10 al 29-nov) y a nadie más.
+LÍMITE QUE QUEDA: un jugador que jugó o figuró en el reporte esta temporada y
+luego desaparece sigue siendo candidato (limitación (b)). Si roster_signals no
+carga, el filtro no se aplica (degradación de D-PRE-10, intacta).
+
+TOP 5 DIFERIDO: TOP5_START_DATE pasa de 2026-11-18 a 2027-01-11, una fecha
+PROVISIONAL. Motivo: la imagen nueva sale de un árbol que ya contiene D-PROD-3;
+con la fecha vieja, el primer deploy encendería el top 5 mientras n8n lee solo
+players_message. Antes del 2027-01-11, n8n debe enviar la lista con un disparo
+de prueba, o la fecha se mueve.
+
+CÓDIGO (sin commitear): player_highlights.observed_this_season gana
+include_preseason; rank_team_candidates lo pasa como mode != MODE_R1.
+config.TOP5_START_DATE = 2027-01-11.
+TESTS: 9 nuevos en tests/test_preseason_expira.py, con ids reales (Chandler
+1631113, Porter 1629645, Ingram 1627742). Contra el código anterior fallan 4
+(las dos exclusiones, el observed sin pretemporada y la señal vieja); con el
+fix pasan 9/9. Editados y declarados: 3 puntos de tests/test_dprod3.py (la
+constante sellada y las dos fechas de activación, que pasan a usar
+TOP5_START_DATE). Suite 1374 passed, 15 deselected (1365 + 9). Ruff limpio.
+
+DEPLOY PROPUESTO (cada paso con adelante; nada ejecutado): commit de Antonio ->
+build predictions-api:v25 desde el hash -> deploy dormido con la receta. v25
+trae también lo de v24 que v23 no tiene: players_messages, las cinco claves de
+data y el top 5 dormido. COMPARACIÓN v23/v25 PROPUESTA, simultánea con la fecha
+de un día con partidos, fuera de la franja: message byte a byte; data con las
+reglas de v24 (sin las cinco claves y con los timestamps normalizados);
+players_messages == [players_message de v25]; players_message de v25 igual al
+de v23 SALVO los bloques de los equipos donde v23 publica a un jugador que ya
+no cumple, con la diferencia listada nombre por nombre. Desde el 28-nov Porter
+ya no sale con MIL, así que hoy el caso visible es Chandler en días de PHX.
+Tras el tráfico: tag api-v25. v24 (00027-paw) queda superada sin haber servido.
+
+## ESTADO 2026-11-30 -> 2026-12-28 (registrado 2026-12-28, solo lectura): un día
+SIN PUBLICAR (12-dic, memoria) y el monitor de R1 EN ALERTA
+
+HUECO DECLARADO: sin sesión de trabajo entre el 30-nov y el 28-dic.
+
+FALLO DEL 2026-12-12 (gate operativo (a), fallo de autonomía). 8 partidos
+jugados, CERO filas en predictions_log y en player_predictions_log.
+  19:00:03.13Z  GET /predictions/today  503  55.97 s
+  19:00:31.66Z  GET /predictions/today  503  27.65 s
+  19:00:49.30Z  "Memory limit of 1024 MiB exceeded with 1065 MiB used"
+  webhook n8n   19:00:02.65Z 200 en 56.85 s | 19:00:31.50Z 200 en 27.98 s
+  Scheduler     dos AttemptFinished 200 (19:01:03Z y 19:01:06Z)
+CAUSA: el webhook se llamó DOS veces con 28 s de diferencia, las dos peticiones
+corrieron a la vez en la misma instancia (concurrency 80) y juntas pasaron de 1
+GiB. Por qué hubo dos llamadas no está verificado; el Scheduler registra dos
+intentos terminados y garantiza entrega "al menos una vez". Es el único día con
+dos llamadas y el único 5xx de la API entre el 29-nov y el 27-dic.
+EL 200 DE N8N MINTIÓ: el nodo HTTP recibió 503 ("AxiosError: Request failed with
+status code 503") y el webhook respondió 200. Ni el status ni la latencia (57 s,
+normal) lo delataban: la regla "verde = status + latencia" NO basta. La auditoría
+diaria tiene que mirar filas en predictions_log. Si llegó algún mensaje al canal,
+lo confirma Antonio; según los logs, no se generó ninguna predicción.
+PARA ENERO: los 8 partidos del 12-dic no tienen servida de record y quedan fuera
+del Brier por la regla de D-PRE-1 (addendum); 1 día fallido en 72 deja el gate
+(a) por encima del 95% si no hay otro.
+
+RESTO DEL PERIODO: filas de record todos los demás días con partidos, entre
+13:00:39 y 13:01:49 CDMX, servidas por 00024-quq (v23). Ingesta al 2026-12-27.
+Reentrenos 12-05, 12-12, 12-19 y 12-26. market_odds con 0 filas post-tipoff.
+
+MONITORES (scripts/seguimiento_destacados.py --desde 2026-11-30 --hasta
+2026-12-27):
+  r1_rank_1_2     cobertura últimos 100 = 68%  -> ALERTA (umbral 72%)
+  linea_rank_1_2  acierto últimos 100 = 59%, 0 días fuera seguidos -> ok
+Primer día en alerta: hasta el 26-dic daba 75%. Acumulado desde el 10-nov: R1
+78.9% de 1 144; línea 49.3% de 1 088. La regla adjudicada (D-EXP-7, 2026-10-25)
+no pide días seguidos: < 72% = reversión. Se aplica sin renegociar, aunque el
+acumulado siga cerca del 80%.
+
+CORRECCIÓN DE REGISTRO PROPIO (append): el bloque "ESTADO 2026-11-11 ->
+2026-11-30" dijo que Kennedy Chandler (PHX) caducaría hacia el 2026-12-16. ES
+FALSO: la recencia se mide sobre su fila más reciente, y esa es la señal de
+pretemporada del 2026-10-16, que dura hasta junio de 2027. Salió 10 veces más
+entre el 1 y el 26-dic sin jugar. D-PRE-12 lo corrige y sigue sin desplegar.
+
+## D-PRE-13 (2026-12-28): retirada del "80%" del mensaje 2. CÓDIGO LISTO, SIN
+COMMIT NI DEPLOY
+
+ADELANTE de Antonio (2026-12-28): subir la memoria y preparar la retirada.
+REGLA: desde R1_RANGE_END_DATE = 2026-12-29, inclusive, el rango de puntos es
+[mín, máx] de los últimos 10 y ningún texto lleva "80%". Antes de la fecha el
+mensaje 2 no cambia. La fecha tiene que ser la del primer día que sirva la imagen
+nueva: SI EL DEPLOY NO SALE ANTES DE LAS 12:50 DEL 29-DIC, HAY QUE MOVERLA antes
+del build. Volver a R1 exige un pre-registro nuevo.
+Título: "(línea 50/50 y rango de sus últimos 10)".
+DECISIONES DE CODE, a confirmar:
+(a) ventana corta (3-9 jugados): vuelve a mostrar [mín, máx] con su sufijo. Se le
+    quitó en D-PRE-11b porque el título prometía 80%, y ya no lo promete. Sigue
+    sin línea.
+(b) la retirada alcanza también a los ranks 3-5 del top 5 (dormido): un mismo
+    mensaje no puede llevar dos tipos de rango bajo un título. Su monitor propio
+    queda sin población.
+(c) marcador semanal: cuenta como rango 80% solo filas anteriores a la fecha. La
+    semana del 28-dic (un solo día con R1) saldrá "rango 80%: muestra
+    insuficiente"; desde la siguiente, solo la línea.
+(d) el monitor de R1 deja de recibir filas en esa fecha.
+data gana highlights_r1_range (True antes de la fecha): se suma a las cinco
+claves de v24 en la comparación del deploy dormido. Sin cambio de esquema en el
+log.
+TESTS: 13 nuevos en tests/test_retirada_r1.py; ningún test existente editado para
+esto. Suite por partes: 1383 passed, 15 deselected, sin live_equivalence (que se
+corre aparte). Ruff limpio en lo tocado.
+v25 = D-PRE-12 + D-PRE-13 + lo de v24 (top 5 dormido hasta el 2027-01-11).

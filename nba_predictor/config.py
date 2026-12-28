@@ -96,6 +96,16 @@ PTS_R1_CALIBRATION: str = (
     "2026-10-25 · n=291764 · temporadas 2014-15..2025-26 · centro B0 · cuantil 0.80"
 )
 
+# RETIRADA DEL "80%" (regla adjudicada en D-EXP-7: cobertura viva de los últimos
+# 100 < 72% = el texto vuelve a "rango de sus últimos 10" sin número). El monitor
+# dio 68% con los partidos hasta el 2026-12-27. Desde esta fecha, INCLUSIVE, el
+# rango de puntos publicado es [mín, máx] de los últimos 10 y ningún texto lleva
+# "80%". Por FECHA, como las demás activaciones: antes de ella el mensaje 2 no
+# cambia, y el marcador y el monitor saben qué filas del log eran R1. Tiene que
+# ser el primer día servido por la imagen que la contiene: si el deploy se
+# retrasa, se mueve. Volver a R1 exige un pre-registro nuevo, no esta línea.
+R1_RANGE_END_DATE: date = date(2026, 12, 29)
+
 # ── D-PROD-2 (diseño sellado 2026-10-29T02:30:32Z; D-PROD-2a: la línea .5 acertó
 # 50.10% en la población histórica de destacados, 6/6 folds en banda) ──
 # Activación por FECHA, EXCEPCIÓN DE ESTA TEMPORADA: el 12-nov y no el 10-nov
@@ -117,7 +127,13 @@ SCOREBOARD_MIN_OBS: int = 50
 # Activación por FECHA, como DPROD2_START_DATE: no antes del 18-nov, después del
 # estreno de D-PROD-2 (12-nov) y de su primer marcador (16-nov). Antes de esta
 # fecha el mensaje 2 es byte a byte el de v23 (top 2).
-TOP5_START_DATE: date = date(2026, 11, 18)
+# DIFERIDA (Antonio, 2026-11-30): el 18-nov pasó sin que v24 recibiera tráfico
+# ni n8n recorriera players_messages. Esta imagen sale desde un árbol que ya
+# contiene D-PROD-3; con la fecha vieja, el primer deploy encendería el top 5
+# con n8n leyendo solo el primer mensaje. Fecha PROVISIONAL de enero, después
+# de la adjudicación del criterio: antes de llegar a ella, n8n debe enviar la
+# lista y verificarse con disparo de prueba, o esta fecha se mueve.
+TOP5_START_DATE: date = date(2027, 1, 11)
 HIGHLIGHTS_PER_TEAM_TOP5: int = 5
 # D-EXP-13, regla de contigüidad: la línea .5 cruzó su puerta en el rank 3 y no
 # en el 4 (52.07%) ni en el 5 (52.42%), así que llega hasta el rank 3. R1 cruzó

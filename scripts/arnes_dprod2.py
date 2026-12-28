@@ -129,6 +129,7 @@ def main() -> None:
     r = dp.DailyResult(target_date=args.fecha, games=preds, feed_down=False,
                        feed_down_reason=None, model_version="arnes", highlights_mode=modo,
                        highlights_prev_season=previa, highlights_dprod2=True,
+                       highlights_r1_range=bool(extra.get("r1_range", True)),
                        scoreboard=scoreboard)
     dp.apply_players_length_budget(r)
     msg = dp.format_players_message(r)

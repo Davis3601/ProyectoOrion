@@ -165,11 +165,15 @@ def monitor_r1(evals: list[dict[str, Any]], inicio_temporada: date,
     ÚLTIMAS 100 evaluadas: cobertura < 72% => ALERTA, y la regla adjudicada es
     revertir el texto a "rango de sus últimos 10" sin número, con deploy
     declarado. Con menos de 100 filas no hay veredicto. `ranks`: la población
-    del monitor (enmienda de D-PROD-3).
+    del monitor (enmienda de D-PROD-3). Desde R1_RANGE_END_DATE el rango
+    publicado ya no es R1: esas filas no entran y el monitor queda cerrado.
     """
+    from nba_predictor.config import R1_RANGE_END_DATE
+
     r1 = [e for e in evals if e["veredicto"] == "evaluado"
           and _rank(e) in ranks
           and (date.fromisoformat(e["game_date"]) - inicio_temporada).days >= REGIMEN_DIAS
+          and date.fromisoformat(e["game_date"]) < R1_RANGE_END_DATE
           and e.get("games_in_window") == 10]
     r1.sort(key=lambda e: (e["game_date"], e["game_id"]))
     ult = r1[-MONITOR_N:]

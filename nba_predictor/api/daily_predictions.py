@@ -209,6 +209,9 @@ class DailyResult:
     games_top2_by_length: list[str] = field(default_factory=list)
     # D-PROD-3, escalón 3 (guarda inalcanzable con diez líneas por partido): un
     # partido cuyo bloque supera 4 000 caracteres cae a top 2 solo él.
+    highlights_r1_range: bool = True
+    # False desde R1_RANGE_END_DATE: el rango de puntos es [mín, máx] de los
+    # últimos 10 y el título no lleva "80%" (monitor vivo de D-EXP-7 en alerta).
     players_short_teams: int = 0
     # D-PROD-3: equipos que hoy publican menos de cinco destacados (no hay más
     # elegibles; no se rellena).
@@ -429,6 +432,7 @@ def build_daily_predictions(
         scoreboard=extra.get("scoreboard"),
         scoreboard_by_rank=extra.get("scoreboard_by_rank"),
         highlights_top5=bool(extra.get("top5")),
+        highlights_r1_range=bool(extra.get("r1_range", True)),
     )
     # ── 7. Presupuesto de longitud del mensaje 2 (D-PRE-9 / D-PROD-3) ──
     # Antes de devolver: el recorte cambia gp.players, y el log de destacados
@@ -596,6 +600,10 @@ _PLAYERS_TITLE_R1 = "🏀 Destacados · {fecha} (últimos 10 partidos · rango d
 # D-PROD-2: el título explica la semántica del .5 una vez; la línea no la repite.
 _PLAYERS_TITLE_DPROD2 = (
     "🏀 Destacados · {fecha} (últimos 10 · línea 50/50 y rango de puntos al 80%)"
+)
+# Desde R1_RANGE_END_DATE: el rango es [mín, máx] observado, sin cobertura.
+_PLAYERS_TITLE_DPROD2_SIN_R1 = (
+    "🏀 Destacados · {fecha} (línea 50/50 y rango de sus últimos 10)"
 )
 # D-PROD-2, escalón 2 de la escalera: pie único, al final del mensaje.
 _PLAYERS_NO_SPLITS_LINE = "(sin splits hoy por longitud)"
@@ -786,6 +794,10 @@ def _players_title(result: DailyResult, fecha: str) -> str:
     """Título del mensaje 2 según el modo del día (D-PRE-11 / D-PROD-2)."""
     if result.highlights_mode == "regimen" and result.highlights_prev_season:
         return _PLAYERS_TITLE_REGIMEN.format(fecha=fecha, prev=result.highlights_prev_season)
+    if result.highlights_mode == "r1" and not result.highlights_r1_range:
+        plantilla = (_PLAYERS_TITLE_DPROD2_SIN_R1 if result.highlights_dprod2
+                     else _PLAYERS_TITLE)
+        return plantilla.format(fecha=fecha)
     if result.highlights_mode == "r1" and result.highlights_dprod2:
         return _PLAYERS_TITLE_DPROD2.format(fecha=fecha)
     if result.highlights_mode == "r1":
@@ -1254,8 +1266,11 @@ def _attach_highlights(
         DPROD2_START_DATE,
         HIGHLIGHTS_PER_TEAM_TOP5,
         LINE_MAX_RANK,
+        R1_RANGE_END_DATE,
         TOP5_START_DATE,
     )
+
+    r1_range = target_date < R1_RANGE_END_DATE
 
     dprod2 = (force_dprod2 if force_dprod2 is not None
               else (modo == "r1" and target_date >= DPROD2_START_DATE))
@@ -1264,6 +1279,7 @@ def _attach_highlights(
     if extra is not None:
         extra["dprod2"] = dprod2
         extra["top5"] = top5
+        extra["r1_range"] = r1_range
         extra["scoreboard"] = None
         extra["scoreboard_by_rank"] = None
         if dprod2:
@@ -1308,6 +1324,7 @@ def _attach_highlights(
                 dprod2=dprod2,
                 per_team=HIGHLIGHTS_PER_TEAM_TOP5 if top5 else HIGHLIGHTS_PER_TEAM,
                 line_max_rank=LINE_MAX_RANK if top5 else None,
+                r1_range=r1_range,
             )
             gp.players_data_available = bool(gp.players)
         except Exception as exc:

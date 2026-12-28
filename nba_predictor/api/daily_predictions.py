@@ -151,6 +151,12 @@ class GamePrediction:
     # publica igual, pero no es pre-partido. None = no determinable (sin reloj
     # inyectado, sin hora UTC o con hora TBD): sin marcador. El default None
     # reproduce el mensaje vigente byte a byte.
+    home_unmatched_out: list[str] = field(default_factory=list)
+    away_unmatched_out: list[str] = field(default_factory=list)
+    # Bajas Out del PDF cuyo nombre no está en el catálogo: NO entraron en el
+    # cálculo, y el mensaje lo declara. Antes solo dejaban un WARNING y el
+    # partido salía con su línea de bajas de aspecto completo (caso Shannon,
+    # MIN, 7 partidos entre nov y dic de 2026).
 
 
 @dataclass
@@ -322,6 +328,7 @@ def build_daily_predictions(
     feed_down = False
     feed_down_reason: str | None = None
     unresolved: list[tuple[str, str]] = []
+    unmatched_out: dict[int, list[str]] = {}
 
     # ── 3.-1 Interruptor manual (D-PRE-4): manda sobre todo lo demás ──
     if force_feed_down:
@@ -358,6 +365,7 @@ def build_daily_predictions(
             max_requests=max_injury_requests,
             save_raw=save_injury_raw,
             now_et=now_et,
+            unmatched_out=unmatched_out,
         )
     except _CatalogoVacio:
         pass  # feed_down y su razón ya quedaron fijados arriba
@@ -394,6 +402,9 @@ def build_daily_predictions(
             player_map=player_map,
         )
         gp.started_at_publish = started_at_publish(sg, now_cdmx)
+        if not feed_down:
+            gp.home_unmatched_out = unmatched_out.get(sg.home_team_id, [])
+            gp.away_unmatched_out = unmatched_out.get(sg.away_team_id, [])
         game_preds.append(gp)
 
     # ── 6. Destacados del mensaje 2 (D-PROD-1c) ──
@@ -629,6 +640,28 @@ _FEED_DOWN_MSG = (
 _STARTED_MSG = "⏱ Iniciado al publicar · predicción sin información del partido en curso"
 
 
+# Baja Out del reporte que el catálogo no reconoce. Texto congelado en test.
+_UNMATCHED_OUT_MSG = "⚠️ Baja {tri} sin identificar, fuera del cálculo: {names}"
+
+
+def _absence_lines(
+    tri: str, absences: list[str], unmatched_out: list[str], nys_tricodes: list[str]
+) -> list[str]:
+    """Líneas de bajas de UN equipo del mensaje 1.
+
+    Con una baja sin identificar y ninguna reconocida, "Bajas X: –" no se
+    emite: diría que no hay bajas justo encima de la que falta.
+    """
+    out: list[str] = []
+    if tri in nys_tricodes:
+        out.append(f"⚠️ Disponibilidad {tri} sin confirmar")
+    elif absences or not unmatched_out:
+        out.append(f"Bajas {tri}: {', '.join(absences) if absences else '–'}")
+    if unmatched_out:
+        out.append(_UNMATCHED_OUT_MSG.format(tri=tri, names=", ".join(unmatched_out)))
+    return out
+
+
 def format_daily_message(result: DailyResult) -> str:
     """
     Genera el texto FINAL del canal de Telegram a partir de un DailyResult.
@@ -694,19 +727,10 @@ def format_daily_message(result: DailyResult) -> str:
             pass  # sin líneas de bajas — el disclaimer global ya cubre el escenario
 
         else:
-            # Local
-            if gp.home_tricode in gp.nys_tricodes:
-                lines.append(f"⚠️ Disponibilidad {gp.home_tricode} sin confirmar")
-            else:
-                names = ", ".join(gp.home_absences) if gp.home_absences else "–"
-                lines.append(f"Bajas {gp.home_tricode}: {names}")
-
-            # Visitante
-            if gp.away_tricode in gp.nys_tricodes:
-                lines.append(f"⚠️ Disponibilidad {gp.away_tricode} sin confirmar")
-            else:
-                names = ", ".join(gp.away_absences) if gp.away_absences else "–"
-                lines.append(f"Bajas {gp.away_tricode}: {names}")
+            lines += _absence_lines(gp.home_tricode, gp.home_absences,
+                                    gp.home_unmatched_out, gp.nys_tricodes)
+            lines += _absence_lines(gp.away_tricode, gp.away_absences,
+                                    gp.away_unmatched_out, gp.nys_tricodes)
 
     lines.append("")
     lines.append(_DISCLAIMER)
@@ -1059,6 +1083,7 @@ def _fetch_absences(
     max_requests: int,
     save_raw: bool,
     now_et: datetime | None = None,
+    unmatched_out: dict[int, list[str]] | None = None,
 ) -> tuple[
     dict[int, list[int]], set[int], dict[int, dict[int, str]], list[tuple[str, str]]
 ]:
@@ -1074,6 +1099,9 @@ def _fetch_absences(
     nys_entries, de modo que un PDF multi-fecha (hoy + mañana) no marque como
     NYS un partido de hoy cuando el equipo ya entregó para hoy y solo tiene
     NYS para mañana.
+
+    unmatched_out: si se pasa, se rellena in situ con team_id → [nombres] de las
+    bajas Out de target_date que el catálogo no reconoce.
 
     Returns:
         (absences_by_tid, nys_team_ids, statuses_by_tid)
@@ -1096,6 +1124,7 @@ def _fetch_absences(
         check_parse_coverage,
         count_name_lines,
         discover_latest_snapshot,
+        display_pdf_name,
         download_snapshot,
         parse_pdf,
     )
@@ -1147,6 +1176,10 @@ def _fetch_absences(
             continue
         pid = name_idx.match(row.player_name)
         if pid is None:
+            if unmatched_out is not None and row.status == InjuryStatus.OUT:
+                nombre = display_pdf_name(row.player_name)
+                if nombre not in unmatched_out.setdefault(tid, []):
+                    unmatched_out[tid].append(nombre)
             continue
         statuses_by_tid.setdefault(tid, {})[pid] = row.status.value
         if row.status == InjuryStatus.OUT and pid not in absences_by_tid.get(tid, []):

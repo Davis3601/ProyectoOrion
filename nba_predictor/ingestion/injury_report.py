@@ -370,8 +370,10 @@ _NOT_YET_PAT = re.compile(r"NOT\s*YET\s*SUBMITTED|NOTYET", re.I)
 # El prefijo opcional en minúscula admite apellidos con partícula ("deLarrea",
 # "daSilva"): sin él, la búsqueda empezaba en la primera mayúscula y entregaba
 # "Larrea,Sergio", que no resuelve contra "Sergio de Larrea" (2026-10-29).
+# "Jr"/"Sr" van con punto OPCIONAL: el PDF escribe "ShannonJr,Terrence" y, al
+# exigirlo, el nombre se recortaba a "Jr,Terrence" (2026-12-28).
 _PLAYER_PAT = re.compile(
-    r"((?:[a-z]{1,3}(?=[A-Z]))?[A-Z][a-zA-Z'\-\.]+(?:\s+(?:Jr\.|II|III|IV|V|Sr\.))?,"
+    r"((?:[a-z]{1,3}(?=[A-Z]))?[A-Z][a-zA-Z'\-\.]+(?:\s+(?:Jr\.?|II|III|IV|V|Sr\.?))?,"
     r"\s*[A-Z][a-zA-Z'\-\.]+)"
 )
 
@@ -383,7 +385,7 @@ _SUFFIX_COMPRESS_PAT = re.compile(r"([a-z])(II|III|IV|V|Jr\.?|Sr\.?)(?=[,\s])")
 # Sufijo ENTRE comas: "Udeh,Jr.,Ernest" (primer caso, 2026-27; el catálogo lo
 # escribe "Ernest Udeh, Jr."). Se lleva a la forma de siempre, "Udeh Jr.,Ernest",
 # ANTES del PLAYER_PAT, que si no cortaba en "Udeh,Jr." y perdía el nombre.
-_SUFFIX_AFTER_COMMA_PAT = re.compile(r",\s*(Jr\.|Sr\.|II|III|IV|V)\s*,")
+_SUFFIX_AFTER_COMMA_PAT = re.compile(r",\s*(Jr\.?|Sr\.?|II|III|IV|V)\s*,")
 
 # Categorías de razón conocidas. Se usa para distinguir texto de razón de nombre de
 # equipo cuando aparece como prefijo de una línea con jugador embebido (ver player_m
@@ -894,6 +896,16 @@ def _split_pdf_name(pdf_name: str) -> tuple[str, str] | None:
     return None
 
 
+# Nombre de pila distinto en el PDF y en el catálogo. Clave y valor
+# normalizados (sin sufijo). Lista EXPLÍCITA a propósito: una regla general de
+# apodos ("Christopher" = "Chris") podría unir a dos jugadores distintos, y un
+# match equivocado es peor que un miss. Cada entrada se añade tras cotejar
+# equipo y jugador.
+_PDF_NAME_ALIASES: dict[str, str] = {
+    "christopher cenac": "chris cenac",   # BOS, 1643416 (2026-12-28)
+}
+
+
 class NameIndex:
     """Mapa nombre-normalizado → player_id para matching de nombres del PDF.
 
@@ -907,6 +919,7 @@ class NameIndex:
     5. Gana el orden invertido; el del PDF solo rescata un nombre que el
        invertido no resolvió. Si los dos órdenes resuelven a jugadores
        DISTINTOS, o el resultado es ambiguo → WARNING + None.
+    6. Si nada resolvió: alias explícito (_PDF_NAME_ALIASES).
 
     Un match equivocado es peor que un miss: contaminaría availability_diff
     del jugador equivocado. Por eso nunca se usa matching fuzzy agresivo.
@@ -974,6 +987,12 @@ class NameIndex:
                 pdf_name, len(cand_pdf), cand_pdf[:5],
             )
             return None
+        # Último recurso: alias explícito. Solo rescata lo que nada resolvió.
+        alias = _PDF_NAME_ALIASES.get(_normalize_name(inverted))
+        if alias is not None:
+            pid_alias, _ = self._resolve(alias)
+            if pid_alias is not None:
+                return pid_alias
         _log.warning(
             "Nombre sin match en el índice: %r (normalizado: %r)",
             pdf_name, _normalize_name(inverted),
@@ -995,6 +1014,14 @@ class NameIndex:
         if len(ws_matches) == 1:
             return ws_matches[0], []
         return None, list(matches)
+
+
+def display_pdf_name(pdf_name: str) -> str:
+    """Nombre del PDF en forma legible: "ShannonJr,Terrence" → "Terrence Shannon Jr".
+
+    Para declarar en el mensaje a un jugador que el catálogo no reconoce.
+    """
+    return re.sub(r"([a-z])([A-Z])", r"\1 \2", _invert_pdf_name(pdf_name))
 
 
 # ---------------------------------------------------------------------------

@@ -8600,3 +8600,85 @@ LECTURA DEL 31-DIC: con ~1 250 filas el MDE sube a ~2.4%. No adjudica.
 INCIDENTE: la primera corrida se detuvo sola; load_frame trae 2026-27 de la nube y
 el bloqueo saltó antes de calcular C2. Corregido descartando esas filas al cargar.
 C2 no se ha calculado para ningún partido de 2026-27.
+
+## REVISIÓN DE LA PUBLICACIÓN DEL 2026-12-28 + HALLAZGO: bajas de Terrence Shannon
+Jr. PERDIDAS desde noviembre (solo lectura, 15:49 CDMX; NADA corregido)
+
+PUBLICACIÓN: dos servidas, 4 partidos y 16 destacados cada una, todos con línea, rango
+y ventana de 10; sin nombres "#". Reenvío (v26): 200 en 42.5 s y sin errores de
+Telegram. Mismos números de destacados en las dos; el reenvío añade el split de
+Podziemski sin Stephen Curry.
+REPORTE PENDIENTE A LAS 13:00: GSW, MIN y DEN en NYS (corte 02_00PM). Con el de las
+04_00PM entraron 7 bajas de GSW (Curry entre ellas): PHX 53.7% -> 66.4%; DEN 74.1% ->
+78.1%. Es la limitación conocida de publicar a las 13:00, no un fallo.
+
+HALLAZGO: dos nombres sin match en el índice, solo con WARNING.
+(a) 'ShannonJr,Terrence' (MIN): el PDF escribe "Jr" SIN PUNTO. _PLAYER_PAT solo admite
+    "Jr." y recorta a "Jr,Terrence". Catálogo: 1630545 'Terrence Shannon Jr'.
+(b) 'CenacJr.,Christopher' (BOS): se lee bien, pero el catálogo dice 'Chris Cenac
+    Jr.' (1643416). Diferencia de nombre de pila, no de lectura.
+INVENTARIO de los 64 PDFs de record (20-oct a 28-dic): 4 264 filas del día, 21 sin
+match, solo estos dos nombres. Out perdidas: Shannon 7, Cenac 4. Ninguna de los dos se
+aplicó en toda la temporada; ninguno salió como destacado.
+SOMBRA (servida de record, mismo modelo; el control reproduce las 11 probabilidades a
+4 decimales; sin mirar resultados), p_home registrada -> con la baja:
+  11-04 MIN@HOU 0.647 -> 0.669 | 11-06 MIN@NOP 0.449 -> 0.475
+  12-14 MIN@UTA 0.386 -> 0.423 | 12-18 LAL@MIN 0.538 -> 0.501
+  12-23 MIN@MIL 0.315 -> 0.347 | 12-25 OKC@MIN 0.506 -> 0.469 (CAMBIA de favorito)
+  12-27 MIN@GSW 0.667 -> 0.696
+  Cenac: 11-06, 11-08, 12-18 y 12-20, entre 0.2 y 0.9 pp.
+IMPACTO: Shannon juega ~25 minutos; mueve 2.2-3.8 pp, siempre en contra de MIN. En
+esos 7 mensajes faltó además su nombre en la línea de bajas. El log NO se toca.
+CORRECCIÓN DE REGISTRO (append): el inventario de v23 (20 al 29-oct) dio 0 sin match
+porque Shannon no figuraba aún en el reporte. "Resuelven los tres patrones conocidos"
+sigue siendo cierto; había un cuarto. El pendiente de octubre, declarar en el mensaje
+las bajas que no resuelven, habría hecho visible esto el 4-nov.
+PENDIENTE DE ANTONIO: fix en v27 y si computa para el gate (b) (precedente del 29-oct:
+no computa, limitación (d) de la lista cerrada).
+
+ADJUDICACIÓN (Antonio, 2026-12-28): las bajas perdidas de Shannon y Cenac NO CUENTAN
+como fallo para el gate (b) (limitación (d) de la lista cerrada). Constancia: esta vez
+son 11 partidos, uno con cambio de favorito (12-25 OKC@MIN).
+
+## v27 (2026-12-28): NOMBRES CORREGIDOS + AVISO DE BAJAS SIN IDENTIFICAR. IMPLEMENTADO
+EN LOCAL, SIN COMMIT NI DEPLOY
+
+1. Lector: "Jr" y "Sr" con punto opcional (también entre comas).
+2. NameIndex: alias EXPLÍCITO "christopher cenac" -> "chris cenac". Solo rescata lo que
+   nada resolvió. Sin regla general de apodos: podría unir a dos jugadores distintos.
+3. Mensaje 1: por equipo, "⚠️ Baja MIN sin identificar, fuera del cálculo: Nombre".
+   Solo Out. Si no hay ninguna baja reconocida, no se emite "Bajas MIN: –". Con el feed
+   caído no sale. Sin casos, el mensaje es el de v26 (goldens sin editar).
+   data gana home_unmatched_out y away_unmatched_out en cada partido.
+RADIO del cambio de lectura, viejo contra nuevo en los 1 179 PDFs GemBox: 124 928 filas
+en ambos; 45 cambian de nombre, todas "Jr,Terrence" -> "Shannon Jr,Terrence"; ninguna
+otra diferencia.
+ENSAYO con PDFs de record: 12-25 y 12-18 aplican a Shannon y Cenac; quitando a Shannon
+del catálogo, sale en el aviso.
+TESTS: 14 nuevos (tests/test_unmatched_out.py), ninguno editado. Suite completa en
+cuatro partes, live_equivalence incluida: 1440 passed, 15 deselected. Ruff: los 2 avisos
+preexistentes de injury_report.py.
+EN EL DEPLOY: message, players_message y players_messages idénticos a v26 si no hay
+bajas sin identificar; data igual salvo las dos claves nuevas. nba-ingest-job sigue con
+el lector viejo hasta su v16 (solo afecta a señales de plantilla).
+
+## D-PUB-2 (PROPUESTA 2026-12-28, SIN DECIDIR): actualización a las ~15:20 CDMX para
+los reportes de lesiones que faltan a las 13:00
+
+MEDICIÓN (53 días con partidos, 1-nov a 28-dic; corte de record contra 04_15PM ET =
+15:15 CDMX; descarga de ak-static, nada escrito; sin mirar resultados):
+  equipos con reporte pendiente    13:00: 46 (en 22 días)   15:15: 0
+  bajas Out que aparecen después   190 de equipos pendientes, 82 de equipos que ya
+                                   habían entregado; 9 retiradas
+  hora de inicio (391 partidos)    371 (95%) después de las 15:20; 16 entre las 13:00 y
+                                   las 15:20; 4 antes
+EJEMPLO del día: PHX-GSW, 53.7% a las 13:00 y 66.4% con las bajas de GSW.
+PROPUESTA: conservar el envío de las 13:00 y añadir uno a las ~15:20 SOLO con los
+partidos que cambian (equipo que estaba pendiente o baja nueva) y no han empezado. Sin
+cambios, no se envía nada. Descartado mover todo a las 15:20: 20 partidos (5%) saldrían
+ya empezados o a punto de hacerlo.
+CUÁNDO: después del 31-dic y de la adjudicación. Toca n8n y la regla de record está
+fijada en las 13:00. Los horarios valen con ET = CDMX + 1; con el horario de verano de
+EE. UU. (desde el 14-mar-2027) el envío debe fijarse en hora del Este.
+FALTA DEFINIR en su pre-registro: qué servida se evalúa desde enero, umbral de cambio
+para avisar y comportamiento del mensaje 2.

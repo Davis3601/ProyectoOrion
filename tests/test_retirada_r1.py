@@ -108,7 +108,10 @@ def test_marcador_cuenta_r1_solo_antes_de_la_fecha():
 
 @pytest.mark.parametrize("line_n, final", [
     (90, "líneas 50/50 acertaron 45 de 90"), (20, "muestra insuficiente")])
-def test_marcador_de_una_semana_sin_r1_no_menciona_el_80(line_n, final):
+def test_marcador_de_una_semana_sin_r1_no_menciona_el_80(line_n, final, monkeypatch):
+    # Con el rango M activo desde el 30-dic no hay semana entera sin rango al 80%;
+    # la rama queda para el caso de que esa fecha se mueva.
+    monkeypatch.setattr(ws, "RANGE_M_START_DATE", FIN + timedelta(days=60))
     ini = FIN - timedelta(days=FIN.weekday()) + timedelta(days=7)
     texto = ws.render(ini, ini + timedelta(days=6), {
         "line_hits": 45, "line_n": line_n, "range_hits": 0, "range_n": 0})

@@ -81,7 +81,12 @@ def main() -> None:
              for r in del_dia.itertuples()]
     preds = [dp.GamePrediction(home_tricode=s.home_tricode, away_tricode=s.away_tricode,
                                game_date=args.fecha, probability_home=0.5, home_absences=[],
-                               away_absences=[], availability_flag=dp.AvailabilityFlag.OK,
+                               away_absences=[],
+                               # Como el endpoint: un equipo NYS deja el partido sin rango M.
+                               availability_flag=(
+                                   dp.AvailabilityFlag.NYS
+                                   if {s.home_team_id, s.away_team_id} & set(nys)
+                                   else dp.AvailabilityFlag.OK),
                                model_version="arnes", game_id=s.game_id) for s in sched]
     extra: dict = {}
     modo, previa = dp._attach_highlights(
@@ -130,6 +135,7 @@ def main() -> None:
                        feed_down_reason=None, model_version="arnes", highlights_mode=modo,
                        highlights_prev_season=previa, highlights_dprod2=True,
                        highlights_r1_range=bool(extra.get("r1_range", True)),
+                       highlights_range_m=bool(extra.get("range_m")),
                        scoreboard=scoreboard)
     dp.apply_players_length_budget(r)
     msg = dp.format_players_message(r)

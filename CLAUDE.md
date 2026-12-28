@@ -8460,3 +8460,41 @@ partidos con equipo NYS o sin PDF (fuera de la población medida).
 PENDIENTE: auditoría humana de data/experiment_rango_d15/auditoria_muestra.txt
 (30 filas) y adelante para la implementación. Producción sigue en v25, con
 [mín, máx] desde el 29-dic.
+
+## D-PRE-14 / v26 (2026-12-28): RANGO M IMPLEMENTADO EN LOCAL. SIN COMMIT NI
+DEPLOY
+
+ADELANTE de Antonio: preparar v26 en local, sin rango en los partidos con el
+reporte de lesiones pendiente.
+ACTIVACIÓN: RANGE_M_START_DATE = 2026-12-30, inclusive (el 29-dic queda igual que
+v25 y sirve para la comparación byte a byte). SI EL DEPLOY NO SALE ANTES DE LAS
+12:50 DEL 30-DIC, HAY QUE MOVERLA antes del build. Título de nuevo "(últimos 10 ·
+línea 50/50 y rango de puntos al 80%)"; si ninguna línea lleva rango, "(últimos
+10 · línea 50/50)".
+SIN RANGO, y nunca [mín, máx] bajo el título del 80%: equipo NYS o sin resolver en
+el partido, reporte caído, ventana de 3-9, fallo al cargar stats de equipo (con
+WARNING) y ranks 3-5.
+CÓDIGO: api/range_model.py (covariables y fórmula, sin sklearn) y
+api/range_m_v1.json (coeficientes del ajuste de `confirmar`, generados por
+scripts/calibrar_rango_m.py). Recalibrar = archivo nuevo, jamás en caliente. El
+marcador cuenta como "rango 80%" R1 (hasta el 28-dic) y M (desde el 30-dic), no el
+[mín, máx] del 29. Monitor nuevo rango_m_rank_1_2: últimos 300 < 72% = REVERSIÓN.
+data gana highlights_range_m.
+
+EQUIVALENCIA PRODUCCIÓN <-> EXPERIMENTO: 1 144 de 1 144 rangos idénticos (546 con
+bajas, 44 con Q). La mayor diferencia de covariable es 0.006, porque producción
+carga tres temporadas y la media exponencial del experimento usa todo el historial.
+La primera corrida de esa verificación se cayó por un corte de DNS del portátil,
+antes de comparar; repetida entera.
+ENSAYO con el PDF real del 2026-12-27 (fechas forzadas en un script temporal): 12
+partidos; 9 con rango y 3 sin rango por equipo NYS (PHI@LAC, MEM@LAL, IND@DEN).
+DATO PARA ANTONIO: ese día, 1 de cada 4 partidos va sin rango. En el histórico la
+exclusión por NYS era del 12%.
+TESTS: 15 nuevos en tests/test_range_m.py. Dos existentes editados y declarados:
+test_dprod3 (exigía R1 en los cinco ranks; ahora, sin rango desde el 3) y
+test_retirada_r1 (la semana sin rango al 80% ya solo existe si se mueve la fecha).
+Suite por partes: 1419 passed, 15 deselected, sin live_equivalence (el modelo de
+victoria no se toca). Ruff limpio.
+PENDIENTE PARA EL TOP 5 (2027-01-11 provisional): M no está medido en los ranks
+3-5. Medirlo exige su propio pre-registro; si no, saldrán sin rango.
+PENDIENTE: auditoría humana de las 30 filas de D-EXP-15.

@@ -212,6 +212,9 @@ class DailyResult:
     highlights_r1_range: bool = True
     # False desde R1_RANGE_END_DATE: el rango de puntos es [mín, máx] de los
     # últimos 10 y el título no lleva "80%" (monitor vivo de D-EXP-7 en alerta).
+    highlights_range_m: bool = False
+    # True desde RANGE_M_START_DATE: rango del modelo de D-EXP-15 y título con
+    # "80%" (sin él los días en que ninguna línea lleva rango).
     players_short_teams: int = 0
     # D-PROD-3: equipos que hoy publican menos de cinco destacados (no hay más
     # elegibles; no se rellena).
@@ -433,6 +436,7 @@ def build_daily_predictions(
         scoreboard_by_rank=extra.get("scoreboard_by_rank"),
         highlights_top5=bool(extra.get("top5")),
         highlights_r1_range=bool(extra.get("r1_range", True)),
+        highlights_range_m=bool(extra.get("range_m")),
     )
     # ── 7. Presupuesto de longitud del mensaje 2 (D-PRE-9 / D-PROD-3) ──
     # Antes de devolver: el recorte cambia gp.players, y el log de destacados
@@ -605,6 +609,8 @@ _PLAYERS_TITLE_DPROD2 = (
 _PLAYERS_TITLE_DPROD2_SIN_R1 = (
     "🏀 Destacados · {fecha} (línea 50/50 y rango de sus últimos 10)"
 )
+# Rango M activo pero ninguna línea lo lleva (p. ej. reporte de lesiones caído).
+_PLAYERS_TITLE_SOLO_LINEA = "🏀 Destacados · {fecha} (últimos 10 · línea 50/50)"
 # D-PROD-2, escalón 2 de la escalera: pie único, al final del mensaje.
 _PLAYERS_NO_SPLITS_LINE = "(sin splits hoy por longitud)"
 
@@ -794,6 +800,14 @@ def _players_title(result: DailyResult, fecha: str) -> str:
     """Título del mensaje 2 según el modo del día (D-PRE-11 / D-PROD-2)."""
     if result.highlights_mode == "regimen" and result.highlights_prev_season:
         return _PLAYERS_TITLE_REGIMEN.format(fecha=fecha, prev=result.highlights_prev_season)
+    if result.highlights_mode == "r1" and result.highlights_range_m:
+        con_rango = any(p.pts_min is not None for gp in result.games
+                        if gp.players_data_available for p in gp.players)
+        if result.highlights_dprod2:
+            plantilla = _PLAYERS_TITLE_DPROD2 if con_rango else _PLAYERS_TITLE_SOLO_LINEA
+        else:
+            plantilla = _PLAYERS_TITLE_R1 if con_rango else _PLAYERS_TITLE
+        return plantilla.format(fecha=fecha)
     if result.highlights_mode == "r1" and not result.highlights_r1_range:
         plantilla = (_PLAYERS_TITLE_DPROD2_SIN_R1 if result.highlights_dprod2
                      else _PLAYERS_TITLE)
@@ -1267,10 +1281,24 @@ def _attach_highlights(
         HIGHLIGHTS_PER_TEAM_TOP5,
         LINE_MAX_RANK,
         R1_RANGE_END_DATE,
+        RANGE_M_START_DATE,
         TOP5_START_DATE,
     )
 
     r1_range = target_date < R1_RANGE_END_DATE
+    range_m = modo == "r1" and target_date >= RANGE_M_START_DATE
+    team_ctx = None
+    if range_m:
+        # Solo si M está activo: dos temporadas de equipo bastan para 10 partidos.
+        try:
+            from nba_predictor.api.range_model import team_context
+
+            tgs = pd.concat([store.load_team_game_stats(season=s) for s in temporadas[-2:]],
+                            ignore_index=True)
+            team_ctx = team_context(tgs.merge(hist, on="game_id", validate="many_to_one"),
+                                    target_date)
+        except Exception as exc:
+            _log.warning("Rango M sin contexto de equipo: hoy no hay rangos (%r)", exc)
 
     dprod2 = (force_dprod2 if force_dprod2 is not None
               else (modo == "r1" and target_date >= DPROD2_START_DATE))
@@ -1280,6 +1308,7 @@ def _attach_highlights(
         extra["dprod2"] = dprod2
         extra["top5"] = top5
         extra["r1_range"] = r1_range
+        extra["range_m"] = range_m
         extra["scoreboard"] = None
         extra["scoreboard_by_rank"] = None
         if dprod2:
@@ -1325,6 +1354,9 @@ def _attach_highlights(
                 per_team=HIGHLIGHTS_PER_TEAM_TOP5 if top5 else HIGHLIGHTS_PER_TEAM,
                 line_max_rank=LINE_MAX_RANK if top5 else None,
                 r1_range=r1_range,
+                range_m=range_m,
+                team_ctx=team_ctx,
+                availability_ok=gp.availability_flag == AvailabilityFlag.OK,
             )
             gp.players_data_available = bool(gp.players)
         except Exception as exc:

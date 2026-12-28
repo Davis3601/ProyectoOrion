@@ -44,6 +44,7 @@ from nba_predictor.config import (  # noqa: E402
     HIGHLIGHT_SHRINK_K,
     PTS_R1_Q_SCALED,
     PTS_R2_Q_ABS,
+    RANGE_M_MAX_RANK,
     SPLIT_MIN_GAMES,
     SPLIT_MIN_MATE_MINUTES,
     SPLIT_WINDOW,
@@ -532,6 +533,9 @@ def build_game_highlights(
     dprod2: bool = False,
     line_max_rank: int | None = None,
     r1_range: bool = True,
+    range_m: bool = False,
+    team_ctx: dict[int, dict[str, float]] | None = None,
+    availability_ok: bool = True,
 ) -> list["PlayerHighlight"]:
     """Top `per_team` por equipo (D-PRE-9: 2; D-PROD-3: 5) como PlayerHighlight.
 
@@ -548,6 +552,11 @@ def build_game_highlights(
     toca: cruzó en los cinco ranks. None = sin tope (comportamiento de D-PROD-2).
 
     `r1_range` False (desde R1_RANGE_END_DATE): rango [mín, máx], no R1.
+
+    `range_m` (desde RANGE_M_START_DATE): rango del modelo de D-EXP-15 y, donde no
+    está medido, SIN rango (nunca [mín, máx] bajo un título que dice "80%"):
+    ventana corta, rank > RANGE_M_MAX_RANK, partido con la disponibilidad sin
+    confirmar (`availability_ok` False) o sin contexto de equipo (`team_ctx`).
     """
     salida: list["PlayerHighlight"] = []
     for team_id, lado in ((home_team_id, "home"), (away_team_id, "away")):
@@ -569,6 +578,15 @@ def build_game_highlights(
         for rank, c in enumerate(candidatos[:per_team], start=1):
             if line_max_rank is not None and rank > line_max_rank and "pts_line" in c:
                 c = {k: v for k, v in c.items() if k != "pts_line"}
+            if range_m:
+                c = {**c, "pts_min": None, "pts_max": None}
+                if (rank <= RANGE_M_MAX_RANK and availability_ok
+                        and c["games_in_window"] == window):
+                    c.update(_range_m(
+                        hist_pgs, c["player_id"], team_id, target_date=target_date,
+                        is_home=lado == "home", team_ctx=team_ctx,
+                        opponent_id=away_team_id if lado == "home" else home_team_id,
+                        statuses=statuses_by_tid.get(team_id, {})))
             split = None
             # D-PROD-2: split con/sin solo para el rank 1, solo en puntos, con
             # los estatus del MISMO snapshot que el mensaje 1 (statuses_by_tid).
@@ -577,6 +595,30 @@ def build_game_highlights(
                                      statuses_by_tid.get(team_id, {}), player_map)
             salida.append(_highlight(c, lado, rank, player_map, split))
     return salida
+
+
+def _range_m(
+    hist_pgs: "pd.DataFrame", player_id: int, team_id: int, *, target_date: date | None,
+    is_home: bool, team_ctx: dict[int, dict[str, float]] | None, opponent_id: int,
+    statuses: dict[int, str],
+) -> dict[str, float]:
+    """pts_min/pts_max del modelo, o {} si no se puede calcular (best-effort: un
+    fallo deja la línea sin rango, con WARNING, y no tumba el destacado)."""
+    from nba_predictor.api.range_model import player_features, pts_range
+
+    try:
+        if target_date is None or not team_ctx:
+            raise ValueError("sin contexto de equipo")
+        f = player_features(hist_pgs, player_id, team_id, target_date=target_date,
+                            is_home=is_home, own=team_ctx[team_id],
+                            opponent=team_ctx[opponent_id], statuses=statuses)
+        if f is None:
+            return {}
+        lo, hi = pts_range(f)
+        return {"pts_min": lo, "pts_max": hi}
+    except Exception as exc:
+        _log.warning("Sin rango M para el jugador %s: %r", player_id, exc)
+        return {}
 
 
 def _highlight(

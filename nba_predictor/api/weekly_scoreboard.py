@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 from nba_predictor.config import (
     HIGHLIGHT_REGIME_DAYS,
     R1_RANGE_END_DATE,
+    RANGE_M_START_DATE,
     SCOREBOARD_MIN_OBS,
 )
 
@@ -119,7 +120,8 @@ def evaluate(
     script de seguimiento: no jugó y equipo distinto quedan fuera).
     - Línea: filas publicadas con línea .5; acierta si real > línea.
     - Rango: filas con rango R1 publicado (fuera del régimen de 21 días, ventana
-      completa de 10, rango presente, antes de R1_RANGE_END_DATE); acierta si pts_min <= real <= pts_max.
+      completa de 10, rango presente, antes de R1_RANGE_END_DATE) o rango M (desde
+      RANGE_M_START_DATE): los dos publicados como "80%"; acierta si pts_min <= real <= pts_max.
     """
     out = {"line_hits": 0, "line_n": 0, "range_hits": 0, "range_n": 0}
     for r in record:
@@ -136,7 +138,7 @@ def evaluate(
             r.get("pts_min") is not None and r.get("pts_max") is not None
             and r.get("games_in_window") == 10
             and (_as_date(r["game_date"]) - season_start).days >= HIGHLIGHT_REGIME_DAYS
-            and _as_date(r["game_date"]) < R1_RANGE_END_DATE
+            and not (R1_RANGE_END_DATE <= _as_date(r["game_date"]) < RANGE_M_START_DATE)
         )
         if es_r1:
             out["range_n"] += 1
@@ -174,15 +176,15 @@ def render(ini: date, fin: date, counts: dict[str, int] | None,
            min_obs: int = SCOREBOARD_MIN_OBS) -> str:
     """Texto de la cabecera. counts None = no se pudo calcular (declarado).
 
-    Una semana entera posterior a la retirada de R1 no tiene rango al 80% que
-    contar: el marcador reporta solo la línea.
+    Una semana entera entre la retirada de R1 y el rango M no tiene rango al 80%
+    que contar: el marcador reporta solo la línea.
     """
     cabeza = f"📊 Semana {_week_label(ini, fin)}"
     if counts is None:
         return f"{cabeza}: marcador no disponible hoy"
     linea_ok = counts["line_n"] >= min_obs
     rango_ok = counts["range_n"] >= min_obs
-    if ini >= R1_RANGE_END_DATE:
+    if ini >= R1_RANGE_END_DATE and fin < RANGE_M_START_DATE:
         return (f"{cabeza}: líneas 50/50 acertaron {counts['line_hits']} de {counts['line_n']}"
                 if linea_ok else f"{cabeza}: muestra insuficiente")
     if not linea_ok and not rango_ok:

@@ -187,6 +187,32 @@ def monitor_r1(evals: list[dict[str, Any]], inicio_temporada: date,
     return res
 
 
+MONITOR_M_N = 300
+
+
+def monitor_rango_m(evals: list[dict[str, Any]],
+                    ranks: tuple[int, ...] = RANKS_TOP2) -> dict[str, Any]:
+    """MONITOR VIVO del rango M (D-EXP-15). Función PURA.
+
+    Últimos 300 rangos M evaluados: cobertura < 72% = REVERSIÓN declarada a
+    [mín, máx]. Ventana de 300 y no de 100: con 100, mirada a diario, un rango bien
+    calibrado daba falsa alarma en el 85% de las temporadas (2.4% con 300).
+    """
+    from nba_predictor.config import RANGE_M_START_DATE
+
+    m = sorted((e for e in evals if e["veredicto"] == "evaluado" and _rank(e) in ranks
+                and date.fromisoformat(e["game_date"]) >= RANGE_M_START_DATE
+                and e.get("pts_en_rango") is not None),
+               key=lambda e: (e["game_date"], e["game_id"]))
+    ult = m[-MONITOR_M_N:]
+    if len(ult) < MONITOR_M_N:
+        return {"filas_m": len(m), "veredicto": "insuficiente",
+                "ventana": f"ventana incompleta, {len(ult)}/{MONITOR_M_N}"}
+    cob = sum(e["pts_en_rango"] for e in ult) / MONITOR_M_N
+    return {"filas_m": len(m), "cobertura_ultimos_300": round(cob, 4),
+            "veredicto": "REVERSIÓN" if cob < MONITOR_UMBRAL else "ok"}
+
+
 def monitor_linea(evals: list[dict[str, Any]],
                   ranks: tuple[int, ...] = RANKS_TOP2) -> dict[str, Any]:
     """MONITOR VIVO de la línea 50/50 (D-PROD-2). Función PURA.
@@ -231,8 +257,9 @@ def monitor_linea(evals: list[dict[str, Any]],
 
 
 def monitores(evals: list[dict[str, Any]], inicio_temporada: date) -> dict[str, Any]:
-    """Los cuatro monitores vivos de la enmienda de D-PROD-3, por población."""
+    """Los monitores vivos por población (enmienda de D-PROD-3 + rango M)."""
     return {
+        "rango_m_rank_1_2": monitor_rango_m(evals),
         "r1_rank_1_2": monitor_r1(evals, inicio_temporada, RANKS_TOP2),
         "r1_ranks_3_5": monitor_r1(evals, inicio_temporada, RANKS_R1_NUEVOS),
         "linea_rank_1_2": monitor_linea(evals, RANKS_TOP2),

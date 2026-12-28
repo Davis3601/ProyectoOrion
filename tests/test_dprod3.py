@@ -43,6 +43,7 @@ from nba_predictor.api.player_predictions_log import build_player_log_rows
 from nba_predictor.config import (
     HIGHLIGHTS_PER_TEAM_TOP5,
     LINE_MAX_RANK,
+    RANGE_M_MAX_RANK,
     PLAYERS_MAX_MESSAGES,
     TOP5_START_DATE,
 )
@@ -182,13 +183,16 @@ def test_activacion_por_fecha():
         assert [p.rank for p in hoy.players if p.team == lado] == [1, 2, 3, 4, 5]
 
 
-def test_linea_hasta_el_rank_3_y_r1_en_los_cinco():
+def test_linea_hasta_el_rank_3_y_sin_rango_desde_el_3():
     gp, _ = _attach(TOP5_START_DATE)
     assert len(gp.players) == 10
     for p in gp.players:
         assert p.games_in_window == 10
         assert (p.pts_line is not None) is (p.rank <= LINE_MAX_RANK)
-        assert p.pts_min is not None and p.pts_max is not None     # R1 en los cinco
+        # Desde el rango M (D-EXP-15), medido solo en el top 2, los ranks 3 a 5 van
+        # sin rango. Hasta v25 este test exigía R1 en los cinco (D-EXP-13).
+        if p.rank > RANGE_M_MAX_RANK:
+            assert p.pts_min is None and p.pts_max is None
 
 
 def test_el_endpoint_jamas_fuerza_top5():

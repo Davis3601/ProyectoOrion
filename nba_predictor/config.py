@@ -106,6 +106,15 @@ PTS_R1_CALIBRATION: str = (
 # retrasa, se mueve. Volver a R1 exige un pre-registro nuevo, no esta línea.
 R1_RANGE_END_DATE: date = date(2026, 12, 29)
 
+# RANGO M (D-EXP-15, 2026-12-28): modelo cuantílico lineal, coeficientes en
+# api/range_m_v1.json. Desde esta fecha, INCLUSIVE, sustituye al [mín, máx] en modo
+# R1 y el "80%" vuelve al título: 81.5% de cobertura en 1 144 destacados publicados.
+# Es el primer día que puede servir la imagen que lo contiene; si el deploy se
+# retrasa, se mueve. Antes de ella el mensaje 2 es el de v25.
+RANGE_M_START_DATE: date = date(2026, 12, 30)
+# M se midió en el top 2. Los ranks 3 a 5 del top 5 van sin rango hasta medirlos.
+RANGE_M_MAX_RANK: int = 2
+
 # ── D-PROD-2 (diseño sellado 2026-10-29T02:30:32Z; D-PROD-2a: la línea .5 acertó
 # 50.10% en la población histórica de destacados, 6/6 folds en banda) ──
 # Activación por FECHA, EXCEPCIÓN DE ESTA TEMPORADA: el 12-nov y no el 10-nov

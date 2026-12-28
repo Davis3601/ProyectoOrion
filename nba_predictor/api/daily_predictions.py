@@ -259,6 +259,7 @@ def build_daily_predictions(
     now_et: datetime | None = None,
     now_cdmx: datetime | None = None,
     force_feed_down: bool = False,
+    with_highlights: bool = True,
 ) -> DailyResult:
     """
     Orquesta el pipeline completo para un día: schedule → ausencias → predicciones.
@@ -292,6 +293,8 @@ def build_daily_predictions(
                         con razón literal. Para el caso en que el cotejo humano
                         encuentre filas mal atribuidas: publicar declarando es
                         mejor que publicar mal.
+    with_highlights   : False solo en la actualización de las 15:20 (D-PUB-2),
+                        que no recalcula ni reenvía destacados.
 
     Returns
     -------
@@ -413,7 +416,7 @@ def build_daily_predictions(
     # Un fallo aquí deja players_data_available=False, un WARNING, y el mensaje 1
     # servido completo e intacto.
     extra: dict[str, Any] = {}
-    destacados = _attach_highlights(
+    destacados = None if not with_highlights else _attach_highlights(
         store=store,
         target_date=target_date,
         scheduled=games,

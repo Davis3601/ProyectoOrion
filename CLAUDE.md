@@ -8699,3 +8699,126 @@ primer partido de hoy):
 Las filas de hoy quedan fuera de la servida de record por hora (16:54 CDMX). No se envió
 nada al canal.
 ROLLBACK: predictions-api-00031-sif (v26).
+
+## D-PUB-2 (BORRADOR 2026-12-28, NO SELLADO): actualización de las 15:20
+
+ESTADO: borrador de Code para revisión de Antonio. Sin código. Desarrolla la propuesta
+del mismo día.
+
+MEDICIÓN DE DISEÑO (51 días y 381 partidos del 1-nov al 27-dic con servida de record;
+bajas de los cortes de las 13:00 y de las 15:15 con el lector de v27; solo lectura, SIN
+mirar resultados). CONTROL: la probabilidad recalculada a las 13:00 coincide con la
+registrada en los 82 partidos que cambian, salvo OKC@MIN del 25-dic (caso Shannon).
+  sin empezar a las 15:20               359 de 381 (2 más, sin hora)
+  con alguna baja distinta               75, en 39 días; máximo 5 por día
+    equipo pendiente a las 13:00         36: cambio mediano 5.6 pp, máximo 13.9
+    ambos ya habían entregado            39: cambio mediano 2.1 pp, máximo 9.8
+  pendientes en los que no cambia nada    0
+  cambia el favorito                     11
+  destacados publicados que pasan a Out  18 de 1 406, en 13 días
+
+REGLA. Entra en la actualización un partido SIN EMPEZAR que cumpla al menos una:
+  (a) uno de sus equipos estaba pendiente a las 13:00 (se cierra el "sin confirmar");
+  (b) sus bajas cambian y la probabilidad se mueve >= 2 pp;
+  (c) un destacado publicado pasó a Out.
+  Frecuencia con (a) o (b): 60 partidos en 38 de 51 días, 1.6 por día con aviso. Con
+  >= 3 pp: 50 partidos en 30 días. (c) no añade ninguno en esta muestra.
+  Sin partidos que cumplan: no se envía nada.
+
+MENSAJE, uno solo. Formato propuesto, con los datos de hoy:
+  🔄 Actualización de bajas · 28 dic 2026
+
+  GSW @ PHX · <hora> CDMX
+  PHX 66% — GSW 34% (a las 13:00: PHX 54%)
+  Bajas nuevas GSW: Jimmy Butler III, Stephen Curry, Draymond Green...
+  [si aplica] Ya no juega: <destacado publicado>
+
+  Predicciones estadísticas — no constituyen consejo de apuestas.
+  Se listan solo las bajas nuevas y, aparte, las retiradas. El resto de partidos no se
+  menciona. Longitud estimada con 5 partidos: ~1 300 caracteres. Texto seguro en HTML.
+  Los destacados NO se recalculan ni se reenvían: solo se avisa de quien no juega.
+
+RESCATE. Si ese día no hay ninguna fila en predictions_log, el envío de las 15:20 manda
+el mensaje completo con la línea "Publicación tardía". Habría cubierto el 12-dic. NO
+habría cubierto el 28-dic: la predicción existía y falló Telegram. Un día rescatado
+sigue contando como fallo de autonomía.
+
+EVALUACIÓN. La servida de record sigue siendo la de las 13:00 para todo: criterio, su
+posible extensión hasta febrero, CLV y D-EXP-7b. La actualización escribe en
+predictions_log solo los partidos publicados, sin cambio de esquema: su hora la excluye
+de la regla de record. En player_predictions_log no escribe nada, salvo en un rescate.
+NO SE PROMETE QUE ACIERTE MÁS, NI SE PLANTEA COMO EXPERIMENTO. Potencia computada para
+~690 partidos: si las probabilidades nuevas fueran exactas, la mejora de Brier sería
+0.0005 y lo mínimo detectable es 0.0023. Se justifica como información completa: el canal
+deja de tener vigente un número calculado sin las bajas ya oficiales.
+
+IMPLEMENTACIÓN.
+  1. predictions-api: GET /predictions/update -> {update_message, data}. Lee la servida
+     de record por filas (sin to_dataframe, capa 5) con un método nuevo del DataStore.
+     Misma lógica de lesiones y modelo que /today, que no cambia (goldens intactos).
+     Feed caído, equipo aún pendiente o hora TBD: ese partido no entra.
+  2. n8n (Antonio, UI): flujo NUEVO copiado del actual, con webhook propio, IF sobre
+     update_message y Parse Mode HTML. El flujo de las 13:00 no se toca.
+  3. Cloud Scheduler: warmup 16:18 y disparo 16:20, en America/New_York (15:20 CDMX hoy;
+     14:20 desde el 14-mar-2027). Sin reintentos.
+  4. Deploy dormido con la receta de siempre y disparo de prueba con y sin cambios.
+TESTS: cada condición y sus bordes (2 pp exactos, partido empezado, TBD), sin cambios ->
+vacío, rescate, record intacto, HTML y longitud.
+
+MONITOR: el primer mes, cada semana: envíos, partidos por envío y equipos aún pendientes
+a las 15:20. Esperado: aviso en ~75% de los días con partidos y cero pendientes. Más de
+3 equipos pendientes en un mes = revisar la hora.
+
+CALENDARIO: código cuando se selle; activación después de adjudicar la ventana (primera
+semana de enero). El top 5 (2027-01-11 provisional) también exige cambiar n8n: se propone
+activar primero la actualización y mover el top 5 al 2027-01-18, un cambio cada vez.
+
+DECISIONES PENDIENTES DE ANTONIO: (1) umbral de 2 pp; (2) rescate de las 15:20; (3) mover
+el top 5 una semana; (4) sellar.
+
+D-PUB-2 SELLADO (2026-12-28T23:29:19Z, Antonio: "Apruebo las tres, sella el plan y prepara el
+código"), ANTES de escribir código. Aprobado: umbral de 2 pp; rescate a las 15:20; top 5
+al 2027-01-18. El borrador de arriba queda sellado tal cual.
+
+## D-PUB-2 / v28 (2026-12-28): ACTUALIZACIÓN DE LAS 15:20 IMPLEMENTADA EN LOCAL. SIN
+COMMIT, DEPLOY NI SCHEDULER
+
+CÓDIGO: api/daily_update.py (regla, mensaje y orquestación); GET /predictions/update en
+server.py -> {update_message, players_message, players_messages, data}; método nuevo
+load_predictions_log en los dos almacenes (en la nube, por filas); build_daily_predictions
+gana with_highlights (True por defecto: /today no cambia). config: UPDATE_MIN_DELTA = 0.02
+y TOP5_START_DATE = 2027-01-18.
+players_message va siempre vacío salvo en un rescate, donde lleva los destacados.
+
+DECISIONES DE CODE, a confirmar:
+(a) predictions_log no guarda qué equipos estaban pendientes a las 13:00 y su esquema no
+    se toca: se vuelve a leer de la NBA el mismo corte, buscándolo desde la hora de la
+    servida de record. Si falla, WARNING y quedan las otras dos reglas.
+(b) Si predictions_log no se puede LEER, 500 y no se publica nada. No es un rescate:
+    duplicaría la publicación.
+(c) Más de 3 800 caracteres: se omiten las listas de bajas, declarado en una línea.
+(d) Equipo pendiente que entrega sin bajas: "Reporte GSW recibido: sin bajas nuevas".
+(e) Texto "Destacado que ya no juega: X" en vez de "Ya no juega: X".
+LÍMITE: un partido que no estaba en la servida de las 13:00 no entra; se cuenta en data
+(skipped).
+
+ENSAYO con datos reales, reloj simulado a las 15:20 y escrituras bloqueadas:
+  12-28  2 partidos (GSW@PHX 54% -> 66%, MIN@DEN 74% -> 80%), 542 caracteres
+  12-27  4 partidos y 3 destacados de baja (IND@DEN 48% -> 62%), 806 caracteres; las
+         probabilidades coinciden con la medición de diseño
+  12-12  rescate: 8 partidos, "Publicación tardía" y destacados
+TESTS: 32 nuevos (tests/test_daily_update.py); editado y declarado: la fecha del top 5 en
+test_dprod3. Suite completa, live_equivalence incluida: 1472 passed, 15 deselected. Ruff
+limpio en lo tocado. Permisos: la SA ya es dataEditor de predictions_log, que incluye leer.
+
+ORDEN PARA ACTIVAR (enero, tras adjudicar; cada paso con adelante):
+  1. Commit -> build v28 -> deploy dormido. /today idéntico a v27; /update probado en la
+     nube con ?date.
+  2. n8n (Antonio): DUPLICAR el flujo daily-predictions y, en la copia: webhook con PATH
+     NUEVO; URL y audience iguales salvo la ruta /predictions/update; IF nuevo sobre
+     update_message no vacío ANTES del primer Send; su rama vacía, al nodo Respond; el
+     primer Send usa update_message; el IF de players_message y su Send quedan igual (solo
+     actúan en un rescate). Parse Mode HTML. El flujo original no se toca.
+  3. Prueba en el editor con ?date de un día con cambios y otro sin ellos.
+  4. Scheduler: nba-warmup-update 16:18 y nba-publish-update 16:20, America/New_York,
+     plazo 300 s, sin reintentos.

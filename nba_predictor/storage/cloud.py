@@ -686,6 +686,18 @@ class CloudDataStore(DataStore):
         )
         self._bq.query(sql, job_config=job_config).result()
 
+    def load_predictions_log(self, game_date: date) -> list[dict]:
+        """Filas de predictions_log de una fecha (D-PUB-2). Por filas: capa 5."""
+        table_id = _full_table_id(self.project_id, self.dataset, _PREDICTIONS_LOG_TABLE)
+        sql = (
+            "SELECT game_id, game_date, home_team, away_team, p_home_win, "
+            f"predicted_at_utc, absences_applied FROM `{table_id}` WHERE game_date = @dia"
+        )
+        job_config = _bigquery.QueryJobConfig(query_parameters=[
+            _bigquery.ScalarQueryParameter("dia", "DATE", game_date),
+        ])
+        return [dict(r.items()) for r in self._bq.query(sql, job_config=job_config).result()]
+
     def load_player_predictions_log(self, start_date: date, end_date: date) -> list[dict]:
         """Filas del log de destacados con game_date en [start_date, end_date].
 

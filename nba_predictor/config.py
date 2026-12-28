@@ -142,7 +142,13 @@ SCOREBOARD_MIN_OBS: int = 50
 # con n8n leyendo solo el primer mensaje. Fecha PROVISIONAL de enero, después
 # de la adjudicación del criterio: antes de llegar a ella, n8n debe enviar la
 # lista y verificarse con disparo de prueba, o esta fecha se mueve.
-TOP5_START_DATE: date = date(2027, 1, 11)
+# MOVIDA al 18-ene (Antonio, 2026-12-28): la actualización de las 15:20 (D-PUB-2)
+# también cambia n8n y va antes; un cambio de transporte cada vez.
+TOP5_START_DATE: date = date(2027, 1, 18)
+
+# ── D-PUB-2 (sellado 2026-12-28T23:29:19Z) ── Cambio mínimo de probabilidad para
+# avisar a las 15:20 de un partido cuyas bajas cambiaron (2 puntos porcentuales).
+UPDATE_MIN_DELTA: float = 0.02
 HIGHLIGHTS_PER_TEAM_TOP5: int = 5
 # D-EXP-13, regla de contigüidad: la línea .5 cruzó su puerta en el rank 3 y no
 # en el 4 (52.07%) ni en el 5 (52.42%), así que llega hasta el rank 3. R1 cruzó

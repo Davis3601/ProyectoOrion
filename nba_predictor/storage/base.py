@@ -189,6 +189,15 @@ class DataStore(ABC):
         """
         ...
 
+    @abstractmethod
+    def load_predictions_log(self, game_date: date) -> list[dict]:
+        """Filas de predictions_log de UNA fecha de partido, todas las servidas.
+
+        Lector de la actualización de las 15:20 (D-PUB-2). Dicts y no DataFrame:
+        en la nube se itera el query result por filas (capa 5). Elegir la
+        servida de record es cosa del que lee, no del almacén.
+        """
+
     # ----- Señales de plantilla (D-PRE-8) -----
 
     @abstractmethod

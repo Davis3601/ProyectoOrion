@@ -31,6 +31,7 @@ from nba_predictor.api.daily_predictions import (
     format_players_message,
     format_players_messages,
 )
+from nba_predictor.api.daily_update import build_daily_update, format_update_message
 from nba_predictor.api.predictions_log import (
     build_log_rows,
     resolve_model_version,
@@ -273,4 +274,52 @@ def predictions_today(
         ),
     )
 
+    return response
+
+
+@app.get("/predictions/update")
+def predictions_update(
+    date_str: str | None = Query(None, alias="date"),
+):
+    """
+    Actualización de las 15:20 CDMX (D-PUB-2).
+
+    update_message: "" = no se envía nada. En un rescate (no hubo publicación a
+    las 13:00) es el mensaje completo, y players_message trae los destacados;
+    en una actualización normal players_message va siempre vacío.
+    500: predictions_log ilegible, calendario o modelo caídos. Nunca se rescata
+         a ciegas: duplicaría la publicación.
+    """
+    target_date = _parse_date(date_str)
+    store = app.state.store
+    ahora = datetime.now(timezone.utc)
+    result = build_daily_update(
+        target_date, store,
+        season=_current_season(target_date),
+        version_name=app.state.version_name,
+        player_map=_player_map(store),
+        now_utc=ahora,
+        force_feed_down=os.getenv(FORCE_FEED_DOWN_ENV) == "1",
+    )
+    publicado = result.published
+    rescate = result.rescue and publicado is not None
+    response = {
+        "update_message": format_update_message(result),
+        "players_message": format_players_message(publicado) if rescate else "",
+        "players_messages": format_players_messages(publicado) if rescate else [],
+        "data": {k: v for k, v in asdict(result).items() if k != "published"},
+    }
+
+    # Solo lo publicado. La hora de estas filas las deja fuera de la regla de
+    # record, salvo en un rescate, donde son las únicas del día.
+    if publicado is not None and response["update_message"]:
+        kw = dict(
+            served_by=resolve_served_by(),
+            model_version=(getattr(app.state, "log_model_version", None)
+                           or publicado.model_version),
+            predicted_at_utc=datetime.now(timezone.utc),
+        )
+        write_predictions_log(store, build_log_rows(publicado, **kw))
+        if rescate:
+            write_player_predictions_log(store, build_player_log_rows(publicado, **kw))
     return response

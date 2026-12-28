@@ -93,7 +93,7 @@ def _lineas_jugador(mensajes: list[str]) -> list[str]:
 
 def test_constantes_selladas():
     # Diferida el 2026-11-30 (Antonio): el 18-nov pasó sin activar.
-    assert TOP5_START_DATE == date(2027, 1, 11)
+    assert TOP5_START_DATE == date(2027, 1, 18)
     assert HIGHLIGHTS_PER_TEAM_TOP5 == 5
     assert LINE_MAX_RANK == 3            # D-EXP-13: contigüidad de la línea
     assert PLAYERS_MAX_MESSAGES == 4

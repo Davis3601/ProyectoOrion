@@ -482,6 +482,17 @@ class LocalDataStore(DataStore):
             ).fetchall()
         return [dict(f) for f in filas]
 
+    def load_predictions_log(self, game_date: date) -> list[dict]:
+        """Filas de predictions_log de una fecha (D-PUB-2)."""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            filas = conn.execute(
+                "SELECT game_id, game_date, home_team, away_team, p_home_win, "
+                "predicted_at_utc, absences_applied FROM predictions_log WHERE game_date = ?",
+                (str(game_date),),
+            ).fetchall()
+        return [dict(f) for f in filas]
+
     # ----- Señales de plantilla (D-PRE-8) -----
 
     def save_roster_signals(self, signals: pd.DataFrame) -> None:

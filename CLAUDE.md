@@ -8682,3 +8682,20 @@ fijada en las 13:00. Los horarios valen con ET = CDMX + 1; con el horario de ver
 EE. UU. (desde el 14-mar-2027) el envío debe fijarse en hora del Este.
 FALTA DEFINIR en su pre-registro: qué servida se evalúa desde enero, umbral de cambio
 para avisar y comportamiento del mensaje 2.
+
+## DEPLOY v27 (2026-12-28, 16:51-16:56 CDMX): EN PRODUCCIÓN. Congelamiento reiniciado
+
+ADELANTE de Antonio con el commit hecho: 3b4126e (árbol limpio antes del build).
+BUILD dcc9d23a-ee88-43a0-a1f5-05dfa574609c, imagen predictions-api:v27, digest
+sha256:264514b73101adc392084a41e347c183927d0d24ea6bcf5387d29d565e2763ff.
+REVISIÓN predictions-api-00034-maz, 2Gi, configuración heredada; primero sin tráfico
+(v27canary), después 100% y etiqueta retirada. Tag local api-v27 en 3b4126e.
+COMPARACIÓN (disparos manuales, 2026-12-28T22:53:47Z, cuatro simultáneos, antes del
+primer partido de hoy):
+  ?date=2026-12-29  v26 y v27: los tres mensajes IDÉNTICOS; data igual salvo las dos
+      claves nuevas, vacías
+  ?date=2026-12-28  con el PDF real: Shannon entra en las bajas de MIN y DEN sube de
+      78.1% a 80.3%; aparece un split sin Shannon. Ninguna otra diferencia
+Las filas de hoy quedan fuera de la servida de record por hora (16:54 CDMX). No se envió
+nada al canal.
+ROLLBACK: predictions-api-00031-sif (v26).

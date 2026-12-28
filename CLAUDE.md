@@ -8250,3 +8250,213 @@ TESTS: 13 nuevos en tests/test_retirada_r1.py; ningún test existente editado pa
 esto. Suite por partes: 1383 passed, 15 deselected, sin live_equivalence (que se
 corre aparte). Ruff limpio en lo tocado.
 v25 = D-PRE-12 + D-PRE-13 + lo de v24 (top 5 dormido hasta el 2027-01-11).
+
+## DEPLOY v25 + MEMORIA 2 GiB (2026-12-28, 10:22-10:30 CDMX): EN PRODUCCIÓN.
+Congelamiento reiniciado
+
+ADELANTE de Antonio con el commit hecho: 71a749f (árbol limpio verificado antes
+del build). Contenido: D-PRE-12, D-PRE-13 y lo de v24 (players_messages, top 5
+dormido hasta el 2027-01-11).
+BUILD: c6de2b3b-0b1c-4ce6-ae03-0b4cd696f1d1, imagen predictions-api:v25, digest
+sha256:0f2bb67b655c787b97f85eb1de78934cc586ea6a565011e4e61cb505a026aaf2.
+SUITE: 1383 + 4 de live_equivalence = 1387 passed, 15 deselected.
+REVISIÓN: predictions-api-00028-wup, 2Gi (antes 1Gi), resto heredado. Desplegada
+con --no-traffic --tag=v25canary; tráfico al 100% y etiqueta retirada a las
+16:30Z. /health 200 con v1_logistic_bclean_2026-12-26. Tag local api-v25 en
+71a749f. CAMBIO DE PLAN DECLARADO: la memoria estaba prevista aparte, tras las
+13:30; al autorizarse v25 fue dentro de la misma revisión, antes de la franja.
+
+COMPARACIÓN (disparos manuales, 2026-12-28T16:27:43Z, ?date=2026-12-29, 9
+partidos; una llamada a v23 y DOS SIMULTÁNEAS a v25, ensayo del disparo doble del
+12-dic): v23 200 en 73.1 s | v25 200 en 114.3 s y 115.6 s, idénticas entre sí.
+  message           IDÉNTICO byte a byte
+  players_message   cambian el título y los rangos (D-PRE-13; cero "80%") y los
+                    destacados de MIA: sale Bez Mbeng y entra Bam Adebayo
+  data              las seis claves nuevas, pts_min/pts_max y esos jugadores
+Mbeng (1643016) sale por D-PRE-12: 5 señales de pretemporada con MIA y ningún
+partido de 2026-27; se había publicado 7 veces.
+DESVIACIÓN DE LA RECETA: no hubo fecha con players_message idéntico byte a byte.
+La única anterior a la retirada era hoy, y una fila de hoy previa al cron pasaría
+por servida de record si el cron fallara. Se usó el 29-dic explicando cada
+diferencia.
+LÍMITE: el 29-dic era fecha futura, así que el ensayo doble NO incluyó descargar
+ni parsear el PDF, que el 12-dic sí corría. El margen con 2 GiB es amplio, pero
+ese caso exacto no está medido.
+Filas escritas: 9 partidos y sus destacados por llamada, con predicted_at del
+28-dic (fuera por la regla de record).
+ROLLBACK: predictions-api-00024-quq (v23, 1Gi).
+
+## D-EXP-15 (BORRADOR 2026-12-28, NO SELLADO): rango de puntos más estrecho a
+igual cobertura
+
+ESTADO: borrador de Code para revisión de Antonio. Sin código y sin corrida del
+candidato. No depende del 31-dic: es offline, y el mensaje 2 está fuera del
+criterio (adjudicación del 2026-10-26). Cambia SOLO el rango; el centro y la
+línea .5 no se tocan (D-EXP-7b sigue intacto).
+
+PREGUNTA. ¿Un rango que dependa de los minutos, el rival, el descanso y las bajas
+de cada partido es más estrecho que uno de ancho fijo, con la misma cobertura?
+
+MEDICIÓN DE DISEÑO (2026-12-28, solo lectura, sin candidato). Población de la
+puerta de D-EXP-12, n = 20 505 (conteos por fold idénticos). Puntos, extremos
+enteros, cuantiles calibrados en la primaria del train de cada fold:
+  rango                              cobertura  ancho  Winkler
+  R0  [mín, máx] de 10 (publicado)     82.8%    22.05   29.788
+  R1  recalibrado en la primaria       79.6%    19.85   29.124
+  K   centro ± 9.5, ancho FIJO         79.4%    18.45   28.160
+  K - R1: -0.964 de Winkler (3.3% mejor), a favor de K en 6 de 6 folds.
+  Cobertura por cuartil de dispersión (de menor a mayor):
+    R1  65.9 / 78.3 / 83.3 / 91.0%      K  83.0 / 81.0 / 77.8 / 75.8%
+LECTURA: la dispersión de 10 partidos es tan ruidosa que ajustar el ancho a ella
+EMPEORA el rango: R1 se queda corto con los jugadores "regulares" y se pasa con
+los irregulares. D-EXP-7 no lo vio porque su rango fijo (R2) se calibró en el
+universo y cubría 68%; la lección de calibrar en la misma población es posterior
+(D-EXP-11).
+CONSECUENCIA DECLARADA: K se vio durante el diseño. Entra como VARA A BATIR, no
+como candidato ciego, y solo puede publicarse si pasa la CONFIRMACIÓN de abajo.
+
+BRAZOS.
+  R0  lo publicado hoy. K  la vara.
+  M   ÚNICO candidato: regresión cuantílica LINEAL (cuantiles 0.10 y 0.90) sobre
+      los puntos, más una corrección conformal (CQR) para cubrir el 80%. Lineal
+      porque la conclusión central del proyecto es que la señal es lineal.
+  Descriptivo, NO elegible: el mismo esquema con árboles.
+COVARIABLES DE M, todas previas al partido: mediana y media de 10; media
+exponencial con vida media 5; media de la temporada; dispersión de 10; media y
+desviación de minutos de 10; rating defensivo y ritmo del rival; local;
+back-to-back; min_perdidos por bajas propias (definición de D-EXP-9); marca Q.
+AJUSTE: train = primaria sin arranque ni NYS desde el 2018-12-18 (antes no hay
+PDF); la última temporada del train calibra la corrección y las anteriores
+ajustan los cuantiles. Regularización 0, sin tuning. Extremos enteros
+[ceil, floor] acotados en 0; si la línea .5 queda fuera, el rango se extiende
+hasta incluirla (casos contados).
+
+POBLACIÓN Y FOLDS. La de la medición de diseño; validación 2020-21 a 2025-26.
+CONTROL DE INSTRUMENTO: R0 y K deben reproducir la tabla de arriba; si no, se
+detiene sin medir M.
+
+MÉTRICA. Winkler con alfa 0.2: penaliza el ancho y los fallos a la vez, así que
+no se puede ganar estrechando sin cubrir. IC95 con error AGRUPADO POR JUGADOR.
+POTENCIA (computada): error agrupado 0.091 en K - R1, MDE 0.255 = 0.9%, muy por
+debajo del 2% exigido. FASE 0 lo recalcula con M - K en los dos primeros folds;
+si el MDE supera el 2%, SIN RESOLUCIÓN y no se adjudica.
+
+PUERTA 1, M contra K. M gana si se cumplen TODAS:
+  (a) cobertura agregada en [78%, 82%] y cada fold en [75%, 85%];
+  (b) Winkler >= 2% mejor que K, con IC95 que excluye cero;
+  (c) mejor que K en >= 5 de 6 folds;
+  (d) ancho medio menor que el de K.
+  Si falta una, pasa a la confirmación K, no M.
+PUERTA 2, el que pase (M o K) contra R0: cobertura como en (a), Winkler mejor con
+IC95 que excluye cero, y ancho medio <= 90% del de R0. K ya la cumple en la
+medición de diseño (84%), así que con K no prueba nada nuevo.
+CONFIRMACIÓN (decide la publicación), sobre los destacados PUBLICADOS del
+2026-11-10 al 2026-12-27 ya evaluados (servida de record, ventana de 10; ~1 144
+filas). De esas filas se conoce la cobertura de R1, no la de K ni la de M. Se
+calibra con temporadas hasta 2025-26 y se corre UNA vez, con un solo ganador:
+  (a) cobertura en [76%, 84%] (error esperado ~1.4 pp);
+  (b) Winkler mejor que R0, con IC95 que excluye cero;
+  (c) ancho medio menor que el de R0.
+  No pasa = nada cambia y [mín, máx] sigue.
+
+EXPECTATIVAS. M contra K: 1-4% mejor; cruzar el 2% es incierto. Ancho final 17.5-
+18.5 puntos contra los 22 de hoy. Mejora > 10% = auditar leakage. Pesimista: M
+empata con K, y lo publicable es el ancho fijo.
+LÍMITE QUE NO CAMBIA NINGÚN MODELO DE ESTA LISTA: al 80%, el rango seguirá
+midiendo unos 18 puntos. Bajar mucho de ahí exige prometer menos cobertura.
+
+MONITOR VIVO: HALLAZGO QUE OBLIGA A CAMBIARLO. Simulación (4 000 temporadas, 150
+días, 27 destacados por día, seed 42, filas independientes): "últimos 100 < 72%",
+mirado a diario, salta en el 85% de las temporadas con cobertura real de 80% y en
+el 96% con 79%. La alerta del 2026-12-27 (68%) es, por tanto, compatible con un R1
+bien calibrado; la retirada aplicó la regla escrita y no se revierte.
+  Propuesta para el rango nuevo: últimos 300 < 72%. Falsa alarma 2.4% (80%) y
+  8.7% (79%); detecta una cobertura real de 75% el 98% de las veces. Con filas
+  dependientes, las falsas alarmas serán algo más.
+
+CONSECUENCIA DE PRODUCTO. Si pasa la confirmación, el rango nuevo sustituye a
+[mín, máx] fuera del arranque y con ventana de 10. El "80%" puede volver al
+título, porque la cobertura estaría medida en lo publicado; entonces las ventanas
+de 3-9 partidos van sin rango (D-PRE-11b). Presupuesto: los rangos ocupan lo
+mismo o menos. Deploy con adelante de Antonio, y v25 marca la fecha R1_RANGE_END_DATE
+que habría que sustituir por la nueva activación.
+AUDITORÍA: 30 filas congeladas antes de medir (seed 42; 10 al azar y 20 de
+frontera: dispersión mínima y máxima, bajas fuertes, marca Q, traspasados).
+UNA sola corrida. Script aparte; d7, d9 y d12 solo se importan.
+FUERA: Jev (TypeSafe AI) responde preguntas cerradas con una probabilidad y no da
+rangos; su calibración no está medida en el único estudio encontrado
+(arXiv 2610.33410). Líneas de casas: D-EXP-8.
+
+DECISIONES PENDIENTES DE ANTONIO: (1) nivel de cobertura, 80% propuesto; (2) el 2%
+de mejora exigido a M para justificar un modelo frente a un número fijo; (3) el
+monitor de 300; (4) sellar.
+
+## D-EXP-15 SELLADO (Antonio, 2026-12-28: "Apruebo las tres, sella el plan y
+córrelo")
+
+APROBADO: cobertura 80%; mejora mínima del 2% de M sobre K; monitor de los
+últimos 300 < 72%. El borrador de arriba queda sellado tal cual, con estas
+PRECISIONES de implementación, fijadas antes de escribir código:
+1. Train de M: además de primaria sin arranque ni NYS, solo fechas CON PDF
+   publish (sin él no se conocen las bajas). K se calibra como en la medición de
+   diseño: toda la primaria anterior.
+2. CQR: puntuación max(q10 - y, y - q90) en la temporada de calibración; cuantil
+   80% con corrección (n+1)/n. Si los dos cuantiles se cruzan, se ordenan.
+3. Media de la temporada = C5 de D-EXP-7 (con su regla para menos de 3 partidos).
+   Marca Q y bajas: solo del corte publish.
+4. FASE 0: error agrupado de M - K en 2020-21 y 2021-22, escalado al n total.
+5. Árboles (descriptivo): gradient boosting por cuantiles, profundidad 3, LR 0.05,
+   200 iteraciones, seed 42, mismo CQR.
+6. Auditoría, frontera 4 x 5: dispersión mínima, dispersión máxima, bajas fuertes
+   (min_perdidos > 0), marca Q, cambio de equipo dentro de la ventana.
+7. CONFIRMACIÓN: R0 se recalcula del historial (lo publicado esos días era R1); el
+   centro de K es el pts_median del log; las bajas de M, si gana, salen de
+   absences_applied de la servida de record. Rank 1 y 2.
+8. "Puerta 2" se evalúa con el mismo error agrupado por jugador.
+
+SELLADO: 2026-12-28T16:45:42Z, ANTES de escribir el script y de medir M.
+
+## D-EXP-15 RESULTADO (2026-12-28): M CRUZA LAS DOS PUERTAS Y LA CONFIRMACIÓN.
+Rango de 21.2 a 17.9 puntos, con 81.5% de cobertura en lo publicado
+
+CORRIDAS ÚNICAS, a la primera: `medir` (fase0.json 16:48:00.599Z, results.json
+después; muestra congelada 16:47:10Z) y `confirmar` (16:51:48Z). Pre-registro
+sellado 16:45:42Z. Script scripts/experiment_rango_d15.py; 21 tests nuevos.
+CONTROL DE INSTRUMENTO: PASA (R0 y K reproducen la medición de diseño, n = 20 505).
+FASE 0: MDE 0.79% <= 2%: CON RESOLUCIÓN.
+
+HISTÓRICO (2020-21 a 2025-26):
+  brazo                  cobertura  ancho  Winkler  cobertura por fold
+  R0 [mín, máx]            82.8%    22.05  29.788   82.3-83.1
+  K  ±9.5                  79.4%    18.45  28.160   78.2-80.5
+  M  lineal + CQR          79.8%    18.13  26.785   79.0-80.7
+  T  árboles (descriptivo) 80.3%    18.40  26.898   78.9-80.9
+  M contra K : +4.88%, IC95 [+1.162, +1.588], 6/6 folds  -> PUERTA 1 CRUZA
+  M contra R0: +10.08%, IC95 [+2.787, +3.220], 6/6; ancho 82% -> PUERTA 2 CRUZA
+CONFIRMACIÓN (1 144 destacados publicados, 10-nov a 27-dic):
+  R0  83.5%  21.19  28.062
+  M   81.5%  17.91  25.266   +9.96%, IC95 [+2.100, +3.493]  -> CRUZA
+  Cobertura de M: nov 83.3%, dic 79.8%; error agrupado 1.2 pp. 0 filas sin
+  universo; el centro del log coincide con el recalculado en las 1 144.
+
+QUÉ APORTA M: el ancho medio apenas baja frente a K (18.13 contra 18.45); lo que
+mejora es DÓNDE se coloca y a quién se le ensancha. La cobertura queda pareja en
+los cuatro niveles de dispersión (79.2-80.3%), donde R0 va de 72.7% a 90.8%, y
+también con bajas (79.8%) y con marca Q (80.1%).
+CONTRA LAS EXPECTATIVAS: M contra K 1-4% -> 4.88%, DESVIACIÓN AL ALZA. Ancho
+17.5-18.5 -> 18.13 y 17.91, cumplida. La alarma de fuga (> 10%) se fijó para M
+contra K y no saltó; M contra R0 da 10.08%, del que K ya explicaba 5.47%.
+Revisión de fuga hecha igualmente: siete covariables recalculadas a mano solo con
+partidos anteriores en 6 filas de la auditoría, todas iguales; ninguna covariable
+correlaciona más de 0.12 con el residuo. Los pesos grandes son la media
+exponencial y la de la temporada. No hay más comparaciones: los árboles no ganan
+a lo lineal, otra vez.
+NOTA SOBRE D-EXP-7b: M usa la media exponencial con vida media 5 como covariable,
+también en 2026-27. D-EXP-7b evalúa la de vida media 8 COMO CENTRO; no se calculó
+ni se reporta ningún error de centro aquí.
+
+LÍMITES: no vale para el arranque de temporada, ventanas de 3-9 partidos ni
+partidos con equipo NYS o sin PDF (fuera de la población medida).
+PENDIENTE: auditoría humana de data/experiment_rango_d15/auditoria_muestra.txt
+(30 filas) y adelante para la implementación. Producción sigue en v25, con
+[mín, máx] desde el 29-dic.

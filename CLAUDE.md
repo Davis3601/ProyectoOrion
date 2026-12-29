@@ -8822,3 +8822,18 @@ ORDEN PARA ACTIVAR (enero, tras adjudicar; cada paso con adelante):
   3. Prueba en el editor con ?date de un día con cambios y otro sin ellos.
   4. Scheduler: nba-warmup-update 16:18 y nba-publish-update 16:20, America/New_York,
      plazo 300 s, sin reintentos.
+
+## VERIFICACIÓN DE LA PUBLICACIÓN DEL 2026-12-29 (solo lectura, 13:54 CDMX): SIN
+NOVEDAD. Primera publicación autónoma de v27
+
+CADENA: warmup 200 (28.5 s); publish 200; webhook n8n 200 en 92.1 s; predictions-api 200
+en 89.9 s (00034-maz, v27). Una sola llamada, sin errores de memoria ni de Telegram.
+Entrega en el canal: PENDIENTE de confirmación de Antonio (el 200 no la prueba).
+RECORD (19:01:30Z = 13:01:30 CDMX): 9 partidos y 36 destacados, con
+v1_logistic_bclean_2026-12-26; las 36 con ventana de 10, línea .5 y rango; 8 splits,
+todos en rank 1; marca Q en Wembanyama y Dončić; ningún "#".
+BAJAS (corte 02_00PM): 93 filas leídas de 93; 0 nombres y 0 equipos sin resolver; 66 Out
+en el PDF y 66 aplicadas. Ningún equipo de hoy con el reporte pendiente (los 12 NYS son
+del 30-dic).
+LÍMITE: el texto publicado no queda en los logs; el título sin "80%" se comprueba en el
+canal.

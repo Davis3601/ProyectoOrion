@@ -8837,3 +8837,214 @@ en el PDF y 66 aplicadas. Ningún equipo de hoy con el reporte pendiente (los 12
 del 30-dic).
 LÍMITE: el texto publicado no queda en los logs; el título sin "80%" se comprueba en el
 canal.
+ENTREGA CONFIRMADA (Antonio, 2026-12-29): los dos mensajes llegaron al canal.
+
+## D-EXP-6 RESULTADO (corrido el 2026-10-08, REGISTRADO TARDE el 2026-12-29): NO CRUZA
+
+Estaba en data/experiment_roster/ y nadie lo anotó. n = 5 823, con resolución. C_a
+(quintetas): -0.00007, t -0.74. C_b (rotación por minutos): +0.00102, IC95 [+0.00001,
++0.00203], 4 de 6 folds positivos pero solo 1 (2025-26) con IC fuera de cero; la puerta
+pedía 2. Cierre con resolución. Deja de estar pendiente.
+
+## MEDICIÓN EXPLORATORIA (2026-12-29): dónde se puede ganar precisión. HALLAZGO GRANDE en
+el modelo de partidos
+
+NATURALEZA: diagnóstico pedido por Antonio, sin pre-registro. Solo temporadas hasta
+2025-26; 2026-27 NO se miró. Nada cambia en producción. Las variantes se fijaron antes de
+ver números. Scripts en el scratchpad de la sesión; el experimento formal lleva el suyo.
+
+PARTIDOS (features_v1, mismos 6 folds, n = 5 823; control 0.63138 exacto):
+  variante                              log loss  acierto  mejora    t     folds
+  B-limpia (publicada)                   0.63138   64.5%      --     --     --
+  ventana de 20 en vez de 10             0.61860   65.8%   +0.0128  5.8    6/6
+  + ELO                                  0.61451   66.1%   +0.0169  7.2    6/6
+  + rating de margen                     0.61180   66.9%   +0.0196  7.7    6/6
+  + talento disponible                   0.62581   65.3%   +0.0056  3.5    5/6
+  + margen + talento                     0.60931   66.8%   +0.0221  8.5    6/6
+  compacto (7 variables)                 0.60847   66.7%   +0.0229  8.2    6/6
+  + bajas ponderadas por calidad         0.63088   64.4%   +0.0005  1.9    5/6
+  más peso a temporadas recientes        0.63095   64.5%   +0.0004  1.4    3/6
+Rating de margen: tipo ELO, con la diferencia de puntos (tope 20) ajustada por rival; paso
+0.03 y arrastre 0.8 entre temporadas, elegidos solo con 2016-17 a 2019-20.
+Talento: suma de la calidad reciente (Game Score sobre reemplazo, 20 partidos) de los
+activados.
+CAUSA: B-limpia solo ve los últimos 10 partidos y olvida el resto de la temporada.
+CORRECCIÓN DE LECTURA (append): el ELO de referencia (0.63819) iba lastrado por su ventaja
+de local fija. RECALIBRADO por fold da 0.62565: mejor que el modelo publicado. "Batir al
+ELO" se cumplió contra una vara mal calibrada.
+AUDITORÍA DE FUGA (obligatoria sobre 0.015): recálculo con datos truncados y resultados del
+día sustituidos por ruido, 200 partidos, diferencia máxima 0.0 en margen y talento; réplica
+independiente (media de margen de la temporada y la anterior) +0.0187; placebo +0.00002.
+Sin fuga detectada.
+LÍMITES: el talento usa la lista de activados, que a las 13:00 no está completa, así que en
+vivo rendiría algo menos (igual que availability_diff hoy). El rating de margen no depende
+de eso. Las variantes compactas sobrestiman al local 1-3 pp en todos los tramos.
+
+DESTACADOS (puerta de D-EXP-12, n = 20 505), error medio del valor central:
+  stat     hoy (mediana)  media expon. (hl 5)  mediana lineal*  si se supieran los minutos
+  puntos       6.221           +3.0%               +4.2%              +12.9%
+  rebotes      2.190           +2.7%               +4.0%               +8.0%
+  asist.       1.922           +2.8%               +3.8%               +6.0%
+  triples      1.200           +1.4%               +3.3%               +3.1%
+  (*) regresión a la mediana con las mismas covariables del rango M. 6/6 folds en todos.
+El error crece con el desvío de minutos: 5.8 puntos si juega lo habitual (±5) y 9.5-9.7 si
+se desvía más de 10. Los minutos son el mayor margen y no se conocen a las 13:00.
+
+PROPUESTA, SIN SELLAR: D-EXP-16 (modelo de partidos v2) y D-EXP-17 (centro lineal de los
+destacados y rango M para rebotes y asistencias), cada uno con su pre-registro.
+RESTRICCIÓN: el modelo publicado no cambia durante la ventana ni, si sale gris, durante su
+extensión; v2 solo en sombra hasta entonces.
+
+## D-EXP-16 (BORRADOR 2026-12-29, NO SELLADO): modelo de partidos v2, con memoria larga
+
+ESTADO: borrador para revisión de Antonio. Código preparado; la etapa `medir` está bloqueada
+hasta que se escriba el sello. No es una prueba a ciegas: la medición exploratoria del mismo
+día ya vio estas familias de variables en estos folds. Por eso las puertas son exigentes y
+hay confirmación con partidos de 2026-27.
+
+PREGUNTA. ¿Un modelo con un rating de margen de toda la temporada mejora a B-limpia con la
+información que hay a las 13:00?
+
+BRAZOS.
+  CTL  B-limpia, reentrenada en cada fold.
+  A    logística con 6 variables: rating de margen, disponibilidad, descanso, dos
+       back-to-back y sede neutral. Sustituye las variables de 10 partidos.
+  B    A más talento de la rotación (calidad reciente de los jugadores, sin los ausentes).
+  El intercepto de A y B se recalibra con las dos últimas temporadas del train, porque las
+  variantes exploradas sobrestimaban al local.
+DIFERENCIA CON LA EXPLORACIÓN: el talento suma la rotación de los últimos 10 partidos menos
+los ausentes, y quita a los traspasados. Es la misma cuenta que se puede hacer en vivo.
+
+CONDICIÓN SERVIDA (la que decide): se entrena con las alineaciones reales y se evalúa con las
+bajas Out del reporte de las 13:00, para los tres brazos. Con alineaciones reales se reporta,
+no decide.
+
+POBLACIÓN: features_v1, folds 2020-21 a 2025-26, n = 5 823. El 12.9% de los partidos tiene un
+equipo con el reporte pendiente; se incluyen, como en producción.
+POTENCIA: con la desviación vista (0.194), el mínimo detectable es 0.0071.
+
+PUERTA 1 (B contra A): IC95 excluye cero y mejora en >= 4 de 6 folds. Si no, el finalista es A.
+PUERTA 2 (finalista contra CTL), TODAS:
+  (a) IC95 de la mejora de log loss excluye cero;  (b) mejora >= 0.010;
+  (c) mejora en >= 5 de 6 folds;  (d) sesgo medio <= 1.5 pp;  (e) Spiegelhalter |z| < 1.96.
+CONFIRMACIÓN, una sola lectura: partidos de 2026-27 desde el inicio hasta la pausa del
+All-Star (~800), servida de record, con las bajas registradas en predictions_log. Pasa si el
+IC95 de la mejora contra B-limpia excluye cero. Si la mejora real es la vista, pasa el 82% de
+las veces (con ~460 partidos, solo el 58%). NUNCA antes de adjudicar el criterio de
+comercialización.
+AUDITORÍA: 30 partidos congelados antes de medir, con rating, talento y bajas.
+
+EXPECTATIVA: A contra CTL, 0.012-0.020; B contra A, 0.000-0.003 (en vivo el talento pierde
+parte). Más de 0.025 = volver a buscar fuga.
+
+CONSECUENCIA. Si pasa todo, v2 sustituye a B-limpia mediante deploy propio, con prueba de que
+en vivo da lo mismo que en el histórico. No antes de cerrar la ventana y su posible extensión.
+El criterio de comercialización certifica a B-limpia, no a v2: qué se exige a v2 antes de
+cobrar se decide al adjudicar.
+
+DECISIONES PENDIENTES DE ANTONIO: (1) mejora mínima de 0.010; (2) confirmación en la pausa del
+All-Star; (3) sellar.
+
+## D-EXP-17 (BORRADOR 2026-12-29, NO SELLADO): valor central lineal de los destacados y rangos
+de rebotes y asistencias
+
+ESTADO: borrador para revisión; `medir` bloqueada. Tampoco es a ciegas: la mejora del centro ya
+se vio. No están vistos la línea .5 nueva ni los rangos.
+
+PREGUNTAS. (1) ¿Una regresión a la mediana con las 13 covariables del rango M acierta más que la
+mediana de 10? (2) ¿Su línea 50/50 sigue siendo 50/50? (3) ¿El método del rango M sirve en
+rebotes y asistencias?
+
+POBLACIÓN Y TRAIN: los de D-EXP-15 (rank 1-2, n = 20 505). Los ranks 3-5 no entran.
+CENTRO (puntos, rebotes, asistencias y triples, cada uno por separado). Cruza si: IC95
+agrupado por jugador excluye cero, error medio >= 3% menor y mejora en 6 de 6 folds.
+LÍNEA (solo puntos): la .5 más cercana al centro nuevo. Cruza con acierto en [48%, 52%] y cada
+fold en [45%, 55%]. Sin ella, el centro nuevo no se publica en puntos.
+RANGOS de rebotes y asistencias: las dos puertas de D-EXP-15 sin cambios (cobertura 78-82%, 2%
+mejor que un ancho fijo, y como mucho el 90% del ancho de [mín, máx]).
+El rango de puntos ya publicado (M) no se recalcula; solo se extiende si la línea queda fuera.
+
+CONFIRMACIÓN, una vez y solo de lo que cruce: destacados publicados del 2026-11-10 al
+2026-12-31. Centro: IC95 excluye cero. Línea: acierto en [46%, 54%]. Rangos: la confirmación de
+D-EXP-15. Se corre después de la lectura intermedia de D-EXP-7b.
+AUDITORÍA: 30 filas congeladas antes de medir.
+
+EXPECTATIVA: centro, 4% en puntos, rebotes y asistencias; triples, 3.3%, al borde de la puerta.
+Línea dentro de banda. Rangos: en stats pequeños el redondeo pesa mucho; cruzar es incierto.
+
+RELACIÓN CON D-EXP-7b: sigue intacto. La media con vida media 8 no se calcula aquí y su
+comparación se hace contra la mediana recalculada del historial, no contra lo publicado.
+CONSECUENCIA: cambia solo el mensaje 2, con deploy propio, y antes se recalcula la longitud del
+mensaje con los rangos nuevos.
+
+DECISIONES PENDIENTES DE ANTONIO: (1) 3% mínimo para el centro; (2) sellar.
+
+## DESARROLLO DE D-EXP-16 Y D-EXP-17 (2026-12-29): PREPARADO EN LOCAL, SIN MEDIR NI DESPLEGAR
+
+Orden de Antonio: empezar el desarrollo sin tocar producción. Se escribió código antes del
+sello, pero ninguno de los dos experimentos ha medido a su candidato.
+  nba_predictor/features/team_strength.py  rating de margen y talento; misma función en vivo
+                                           y en el histórico
+  nba_predictor/models/logistic_v2.py      logística de A y B, con el intercepto recalibrado
+  scripts/experiment_partidos_v2_d16.py    etapas control y medir
+  scripts/experiment_destacados_d17.py     etapas control y medir
+Ningún módulo de producción los importa y ningún archivo existente de código cambió.
+CONTROLES: d16 reproduce B-limpia (0.63138, n = 5 823) y el denominador de disponibilidad
+(diferencia 1e-13); d17 reproduce n = 20 505 y los cuatro errores de la mediana.
+FALTA ANTES DE MEDIR: congelar las dos muestras de auditoría y escribir la etapa de
+confirmación.
+
+## D-EXP-16 Y D-EXP-17 SELLADOS (2026-12-29T20:31:05Z, Antonio: "Apruebo las tres, sella los dos planes y corre
+las mediciones"), ANTES de medir a ningún candidato
+
+APROBADO: mejora mínima de 0.010 en partidos; confirmación en la pausa del All-Star; mínimo del
+3% en el centro de los destacados. Los dos borradores quedan sellados tal cual. PRECISIONES:
+1. Muestras de auditoría, seed 42, congeladas antes de medir. D-EXP-16: 10 partidos al azar, 10
+   con un equipo pendiente y 10 con la mayor diferencia entre el talento de las 13:00 y el de la
+   alineación real. D-EXP-17: 10 filas al azar, 10 con bajas fuertes y 10 con marca Q.
+2. Las etapas de confirmación se escriben después, solo para lo que cruce y antes de leer sus
+   datos: su criterio ya está fijado arriba.
+3. Una sola corrida de cada experimento.
+
+## D-EXP-16 RESULTADO (2026-12-29): EL MODELO v2 CRUZA LA PUERTA 2. FINALISTA: A, SIN TALENTO
+
+CORRIDA ÚNICA, a la primera (sello 20:31:05Z, resultado 20:31:30Z). Control: pasa.
+CONDICIÓN SERVIDA (bajas de las 13:00), n = 5 823:
+  brazo             log loss   Brier    acierto   sesgo     Spiegelhalter
+  B-limpia           0.63282   0.22134   64.2%   +1.5 pp        +1.62
+  A (6 variables)    0.61203   0.21204   66.6%   +0.3 pp        -0.33
+  B (A + talento)    0.61113   0.21157   66.7%   +0.3 pp        +0.04
+PUERTA 1, B contra A: +0.0009, IC95 [-0.0009, +0.0027], 3 de 6 folds -> NO CRUZA. Con las
+alineaciones reales sí ayudaría (+0.0027, IC95 excluye cero): lo que falta a las 13:00 es
+información, no modelo. Es coherente con D-PUB-2.
+PUERTA 2, A contra B-limpia: +0.0208, IC95 [+0.0152, +0.0264], 6 de 6 folds (+0.008 a +0.030),
+sesgo y calibración en banda -> CRUZA.
+CONTRA LA EXPECTATIVA: A salió 0.0208, algo por ENCIMA de 0.012-0.020; B contra A, dentro. Por
+debajo del 0.025 que obligaba a buscar fuga otra vez.
+VERIFICACIÓN: los 30 ratings de la muestra, recalculados con un cálculo aparte, coinciden
+(1.8e-15). Auditoría humana PENDIENTE: data/experiment_partidos_v2/auditoria_legible.txt.
+ESTADO: falta la CONFIRMACIÓN con 2026-27 (una lectura, pausa del All-Star). Producción no
+cambia.
+
+## D-EXP-17 RESULTADO (2026-12-29): CRUZA TODO EN EL HISTÓRICO. Falta la confirmación
+
+CORRIDA ÚNICA, a la primera (sello 20:31:05Z, resultado 20:35:35Z). Control: pasa. n = 20 505.
+CENTRO, error medio contra la mediana de 10 (IC95 agrupado excluye cero en los cuatro):
+  puntos      6.221 -> 5.961   -4.2%   6/6   CRUZA
+  rebotes     2.190 -> 2.103   -4.0%   6/6   CRUZA
+  asistencias 1.922 -> 1.849   -3.8%   6/6   CRUZA
+  triples     1.200 -> 1.159   -3.4%   6/6   CRUZA
+LÍNEA 50/50 de puntos: acierto 48.9%; por fold 50.9 / 52.3 / 46.8 / 48.5 / 48.8 / 46.6% ->
+CRUZA. ATENCIÓN: queda por debajo del 50% en los cuatro últimos folds, y 2025-26 es el más bajo.
+Es el punto más débil de cara a la confirmación ([46%, 54%]).
+RANGOS (cobertura / ancho; Winkler, menos es mejor):
+  rebotes      [mín,máx] 86.9% / 7.81 / 10.27 | fijo 82.9% / 6.36 / 9.92 | nuevo 80.4% / 5.80 /
+               9.33  -> CRUZA las dos puertas
+  asistencias  [mín,máx] 87.3% / 6.72 /  8.94 | fijo 83.0% / 5.39 / 8.76 | nuevo 80.5% / 5.08 /
+               8.29  -> CRUZA las dos puertas
+CONTRA LA EXPECTATIVA: centro y línea, como se esperaba; los rangos, inciertos, cruzaron.
+VERIFICACIÓN: las medianas y los valores reales de las 30 filas, recalculados aparte (240
+valores), sin discrepancias. Auditoría humana PENDIENTE:
+data/experiment_destacados_d17/auditoria_muestra.txt.
+ESTADO: falta la CONFIRMACIÓN con los destacados publicados del 10-nov al 31-dic, después de la
+lectura intermedia de D-EXP-7b. Producción no cambia.

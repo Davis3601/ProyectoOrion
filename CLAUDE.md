@@ -9048,3 +9048,53 @@ valores), sin discrepancias. Auditoría humana PENDIENTE:
 data/experiment_destacados_d17/auditoria_muestra.txt.
 ESTADO: falta la CONFIRMACIÓN con los destacados publicados del 10-nov al 31-dic, después de la
 lectura intermedia de D-EXP-7b. Producción no cambia.
+
+## D-EXP-16 Y D-EXP-17: AUDITORÍA HUMANA (2026-12-30). UN DEFECTO REAL, SIN EFECTO EN LOS
+VEREDICTOS
+
+INFORME aportado por Antonio, 60 fichas contra NBA.com y el parte oficial: marcadores, fechas,
+equipos y estadísticas reales, todo correcto; ningún jugador en el equipo equivocado.
+FALLO 1, REAL: faltaban bajas Out en 8 fichas. CAUSA: experiment_pjuega.py (D-EXP-1, 2023-24 a
+2025-26) resuelve nombres solo con quien jugó ESA temporada; quien se la perdió entera (Haliburton,
+Irving, VanVleet, Topić...) quedaba sin match. ALCANCE en los cortes de las 13:00, 2018-19 a
+2025-26: 1 564 Out sin match. Incluye algo que la auditoría no vio: apodos de jugadores en activo
+("Claxton, Nicolas", 55; "Kanter, Enes", 14).
+SENSIBILIDAD (no es una segunda corrida; los results.json sellados no se tocan). Con el catálogo
+completo y alias se recuperan 1 344; las 220 restantes son de nombres que no están en el catálogo:
+  D-EXP-16  cambian 71 partidos de 9 643, como máximo 0.087 en disponibilidad; A contra B-limpia
+            +0.0208 -> +0.0208, 6/6; B contra A sigue sin cruzar
+  D-EXP-17  5 valores de bajas, 9 marcas Q y 9 filas nuevas (n = 20 514); centros -4.2 / -4.0 /
+            -3.8 / -3.4%, línea 48.9% y los dos rangos: cruzan igual
+POR QUÉ TAN POCO: quien no ha jugado en la temporada apenas tiene minutos en la rotación reciente.
+El rango M publicado usa la misma variable de bajas (5 filas distintas de 42 251). NO se ha
+reajustado; efecto esperado despreciable, no medido. D-EXP-9 y D-EXP-12 usan la misma fuente y
+tampoco se han repetido.
+FALLO 2, NO ES ERROR DE DATOS: Lively, MEM y GSW salen de cortes de las 14:30, 14:00 y 15:00 ET, y
+la publicación es a las 13:00 de CDMX (14:00 o 15:00 ET). Comprobadas las 1 176 fechas: ninguna usa
+un corte posterior. El error fue de Code: las fichas decían "13:00" sin la zona horaria.
+EQUIPO AUSENTE DEL REPORTE (caso PHX): 241 de 17 634 equipo-partidos (1.4%), tratados como "sin
+bajas", igual que en producción. Las fichas ya lo distinguen.
+PRODUCCIÓN: usa el catálogo completo, así que no tiene la causa principal; desde v27, una baja sin
+identificar se declara.
+PENDIENTE: corregir el índice de experiment_pjuega.py antes de volver a usar ese corpus para
+ajustar algo. AUDITORÍA CERRADA para los dos experimentos.
+
+## CONFIRMACIONES DE D-EXP-16 Y D-EXP-17: CÓDIGO PREPARADO, SIN EJECUTAR (2026-12-30)
+
+Etapas nuevas en los dos scripts: `confirmar` (una sola lectura) y `ensayo`. No se ha leído ningún
+resultado de 2026-27. Producción no cambia.
+CERROJOS: `confirmar` se niega a cargar datos hasta que se cumpla todo:
+  D-EXP-17  anotar LECTURA_D7B (lectura intermedia de D-EXP-7b) y fecha posterior al 2026-12-31
+  D-EXP-16  anotar CRITERIO_ADJUDICADO y fecha posterior al 2027-02-18, último día antes de la pausa
+            del All-Star según el calendario archivado (vuelve el 02-25)
+  Además, ambos paran si ya existe confirmacion.json o si falta la ingesta del último día.
+ENSAYO con 2025-26, ya medida: la maquinaria reproduce lo sellado con diferencia 0 (993 partidos;
+3 537 destacados en centro, línea y rangos).
+PRECISIONES, fijadas antes de ver datos:
+1. D-EXP-16 compara con la probabilidad PUBLICADA de record. B-limpia se reentrena cada semana y A
+   se ajusta una vez hasta 2025-26: si acaso, perjudica a A.
+2. Quedan fuera los partidos ya empezados al predecir (D-PRE-2) y los que no tienen servida de
+   record, como los 8 del 12-dic. De un aplazado vale solo la predicción del día en que se jugó.
+3. D-EXP-17 usa rank 1-2 con ventana de 10, error agrupado por jugador y las bajas registradas ese
+   día. Si la línea no pasa, el centro nuevo no se publica en puntos.
+TESTS: 13 nuevos en tests/test_confirmaciones_d16_d17.py.

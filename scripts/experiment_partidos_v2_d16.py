@@ -2,17 +2,20 @@
 
     python scripts/experiment_partidos_v2_d16.py control   # instrumento, sin candidatos
     python scripts/experiment_partidos_v2_d16.py medir     # UNA corrida, tras el sello
+    python scripts/experiment_partidos_v2_d16.py ensayo    # prueba `confirmar` con 2025-26
+    python scripts/experiment_partidos_v2_d16.py confirmar # UNA lectura, en el All-Star
 
 Se entrena con las alineaciones del boxscore y se evalúa con las bajas del reporte de
 las 13:00 (CONDICIÓN SERVIDA), que es lo que ve producción. Solo temporadas hasta
 2025-26, de la base local (LocalDataStore explícito). Salida: data/experiment_partidos_v2/.
+Excepción: `confirmar` lee 2026-27 de la nube (CloudDataStore explícito, SOLO LECTURA).
 """
 from __future__ import annotations
 
 import importlib.util
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +40,12 @@ ULTIMA = "2025-26"
 CONTROL_LL, CONTROL_N = 0.63138, 5823
 MEJORA_MIN, FOLDS_MIN, SESGO_MAX, Z_MAX = 0.010, 5, 0.015, 1.96
 TALENTO_FOLDS_MIN = 4
+
+# Confirmación: último día antes de la pausa del All-Star (calendario del 2026-12-30:
+# 2027-02-18 -> 2027-02-25). Cerrojo: no se lee NADA de 2026-27 hasta anotar aquí la
+# fecha en que se adjudicó el criterio de comercialización (si salió gris, la segunda).
+TEMPORADA_CONF, CONF_HASTA = "2026-27", "2027-02-18"
+CRITERIO_ADJUDICADO: str | None = None
 
 
 # --- Funciones puras -------------------------------------------------------
@@ -224,19 +233,176 @@ def medir(df: pd.DataFrame, info: dict[str, Any]) -> None:
     print(json.dumps(res, ensure_ascii=False, indent=1))
 
 
+# --- Confirmación con 2026-27 ----------------------------------------------
+
+def motivo_bloqueo(hoy: date) -> str | None:
+    """Por qué NO se puede confirmar todavía (None = se puede)."""
+    if CRITERIO_ADJUDICADO is None:
+        return "el criterio de comercialización no consta como adjudicado"
+    if hoy <= date.fromisoformat(CONF_HASTA):
+        return f"faltan partidos: la lectura es posterior al {CONF_HASTA}"
+    if (OUT_DIR / "confirmacion.json").exists():
+        return "confirmacion.json ya existe: el pre-registro permite UNA lectura"
+    res = OUT_DIR / "results.json"
+    if not res.exists() or not json.loads(res.read_text(encoding="utf-8"))["puerta_modelo"]["cruza"]:
+        return "el finalista no cruzó la puerta: no hay nada que confirmar"
+    return None
+
+
+def variables_a(games: pd.DataFrame, pgs: pd.DataFrame, bajas: set[tuple[str, int]]
+                ) -> pd.DataFrame:
+    """Las 6 variables de A en condición servida, desde las tablas (sin features_v1, que
+    excluye el inicio de temporada). Solo usan partidos anteriores al de cada fila."""
+    from nba_predictor.features.context import compute_context
+
+    ids = ["game_id", "home_team_id", "away_team_id"]
+    df = compute_context(games)[["game_id", "rest_diff", "home_b2b", "away_b2b", "neutral_site"]]
+    df = df.merge(games[ids], on="game_id", validate="one_to_one")
+    df["margin_rating_diff"] = df["game_id"].map(ts.margin_rating_diffs(games))
+    rot = ts.rotation_values(av._add_player_minutes_rolling(pgs, 10), ts.team_games_long(games),
+                             "minutes_rolling")
+    df["availability_diff"] = ts.home_minus_away(servir_ausencias(rot, bajas), df).to_numpy()
+    return df
+
+
+def candidato(train: pd.DataFrame, games: pd.DataFrame, pgs: pd.DataFrame,
+              bajas: set[tuple[str, int]], ids: list[str]) -> pd.Series:
+    """Probabilidad de A para `ids`. Se ajusta con `train` y no se reentrena."""
+    x = variables_a(games, pgs, bajas).set_index("game_id").loc[ids]
+    malas = x.index[x[list(v2.V2_BASE_COLS)].isna().any(axis=1)].tolist()
+    if malas:
+        raise RuntimeError(f"variables NaN en {len(malas)} partidos: {malas[:5]}")
+    return pd.Series(v2.fit_v2(train, v2.V2_BASE_COLS).predict(x), index=ids)
+
+
+def del_dia_jugado(filas: list[dict[str, Any]], jugado: dict[str, str]) -> list[dict[str, Any]]:
+    """Un partido aplazado se predice dos veces: solo vale la del día en que se jugó."""
+    return [f for f in filas
+            if str(f["game_date"])[:10] == jugado.get(f["game_id"], str(f["game_date"])[:10])]
+
+
+def servidas_de_record(filas: list[dict[str, Any]], tipoff: dict[str, datetime]
+                       ) -> tuple[pd.DataFrame, set[tuple[str, int]], list[str]]:
+    """(game_id, p_ref), bajas aplicadas y partidos excluidos por haber empezado ya al
+    predecir (regla de D-PRE-2). La regla de record es la de producción."""
+    from nba_predictor.api.daily_update import _applied, _as_cdmx, select_record_rows
+
+    por_dia: dict[date, list[dict[str, Any]]] = {}
+    for f in filas:
+        por_dia.setdefault(date.fromisoformat(str(f["game_date"])[:10]), []).append(f)
+    ref, bajas, fuera = [], set(), []
+    for dia in sorted(por_dia):
+        for g, r in sorted(select_record_rows(por_dia[dia], dia).items()):
+            if g in tipoff and tipoff[g] <= _as_cdmx(r["predicted_at_utc"]):
+                fuera.append(g)
+                continue
+            ref.append({"game_id": g, "p_ref": float(r["p_home_win"])})
+            bajas |= {(g, p) for lado in _applied(r) for p in lado}
+    return pd.DataFrame(ref, columns=["game_id", "p_ref"]), bajas, fuera
+
+
+def evaluar_confirmacion(y: Any, p_ref: Any, p_cand: Any, meses: Any) -> dict[str, Any]:
+    """Pasa SOLO si el IC95 de la mejora de log loss excluye cero. El resto, descriptivo."""
+    y = np.asarray(y, int)
+    c = comparar(log_loss(y, p_ref), log_loss(y, p_cand), meses)
+    brazos = {k: {"log_loss": float(log_loss(y, p).mean()), "brier": float(((p - y) ** 2).mean()),
+                  "acierto": float(((p >= 0.5) == y).mean()), "sesgo": float(p.mean() - y.mean()),
+                  "spiegelhalter": spiegelhalter(y, p)}
+              for k, p in (("publicado", np.asarray(p_ref, float)), ("A", np.asarray(p_cand, float)))}
+    return {"brazos": brazos, "A_vs_publicado": c, "pasa": c["ic95"][0] > 0}
+
+
+def ensayo(df: pd.DataFrame) -> None:
+    """La maquinaria de `confirmar` sobre 2025-26 debe repetir las probabilidades selladas."""
+    from nba_predictor.storage.local import LocalDataStore
+
+    ds = LocalDataStore(db_path=settings.db_path, raw_dir=settings.raw_dir)
+    games = ds.load_games()
+    games = games[games["season"] <= ULTIMA].copy()
+    games["game_date"] = pd.to_datetime(games["game_date"])
+    pgs = ds.load_player_game_stats().merge(games[["game_id", "game_date"]], on="game_id",
+                                            validate="many_to_one")
+    ok = sys.modules["_d12_para_d16"].cargar_estatus_ampliado()[0]
+    out = ok[ok["status"] == "Out"]
+    bajas = {(g, int(p)) for g, p in zip(out["game_id"], out["player_id"])}
+    sel = pd.read_parquet(OUT_DIR / "predicciones.parquet")
+    sel = sel[sel["season"] == ULTIMA].set_index("game_id")["A_servida"]
+    p = candidato(df[df["season"] < ULTIMA], games, pgs, bajas, sel.index.tolist())
+    dif = float((p - sel).abs().max())
+    print(f"ENSAYO {ULTIMA}: n {len(sel)} | diferencia máxima con lo sellado {dif:.2e}")
+    assert dif < 1e-9, "el ensayo NO reproduce el resultado sellado"
+    print("ENSAYO: PASA")
+
+
+def _tipoffs(store: Any) -> dict[str, datetime]:
+    """Hora programada (UTC) del último calendario archivado por el ingest job."""
+    bucket = store._gcs.bucket(settings.gcs_bucket)
+    ultimo = max(b.name for b in bucket.list_blobs(prefix="raw/schedules/"))
+    cal = json.loads(bucket.blob(ultimo).download_as_bytes())["leagueSchedule"]
+    return {g["gameId"]: datetime.fromisoformat(g["gameDateTimeUTC"].replace("Z", "+00:00"))
+            for d in cal["gameDates"] for g in d["games"] if g.get("gameDateTimeUTC")}
+
+
+def confirmar(df: pd.DataFrame) -> None:
+    from google.cloud import bigquery
+
+    from nba_predictor.storage.cloud import CloudDataStore
+
+    store = CloudDataStore(settings.gcp_project_id, settings.bq_dataset, settings.gcs_bucket)
+    games = store.load_games()
+    games["game_date"] = pd.to_datetime(games["game_date"])
+    games = games[games["game_date"] <= CONF_HASTA].copy()
+    if games["game_date"].max() < pd.Timestamp(CONF_HASTA):
+        sys.exit(f"games llega solo al {games['game_date'].max():%Y-%m-%d}: falta ingesta.")
+    pgs = store.load_player_game_stats().merge(games[["game_id", "game_date"]], on="game_id",
+                                               validate="many_to_one")
+    viva = games[games["season"] == TEMPORADA_CONF].set_index("game_id")
+    sql = ("SELECT game_id, game_date, p_home_win, predicted_at_utc, absences_applied FROM "
+           f"`{settings.gcp_project_id}.{settings.bq_dataset}.predictions_log` "
+           "WHERE game_date BETWEEN @desde AND @hasta")
+    cfg = bigquery.QueryJobConfig(query_parameters=[
+        bigquery.ScalarQueryParameter("desde", "DATE", viva["game_date"].min().date()),
+        bigquery.ScalarQueryParameter("hasta", "DATE", CONF_HASTA)])
+    filas = [dict(r.items()) for r in store._bq.query(sql, job_config=cfg).result()]
+    filas = del_dia_jugado(filas, viva["game_date"].dt.strftime("%Y-%m-%d").to_dict())
+    ref, bajas, fuera = servidas_de_record(filas, _tipoffs(store))
+    sin_resultado = sorted(set(ref["game_id"]) - set(viva.index))
+    ref = ref[ref["game_id"].isin(viva.index)].reset_index(drop=True)
+    ids = ref["game_id"].tolist()
+    p = candidato(df[df["season"] <= ULTIMA], games, pgs, bajas, ids)
+    j = viva.loc[ids]
+    y = (j["home_pts"] > j["away_pts"]).to_numpy(int)
+    meses = j["game_date"].dt.strftime("%Y-%m").to_numpy()
+    r = {"generado_utc": datetime.now(timezone.utc).isoformat(),
+         "criterio_adjudicado": CRITERIO_ADJUDICADO, "hasta": CONF_HASTA, "n": len(ids),
+         "sin_servida_de_record": sorted(set(viva.index) - set(ids) - set(fuera)),
+         "excluidos_ya_iniciados": sorted(fuera), "servidos_sin_resultado": sin_resultado,
+         **evaluar_confirmacion(y, ref["p_ref"], p.to_numpy(), meses)}
+    ref.assign(p_a=p.to_numpy(), home_won=y).to_parquet(OUT_DIR / "confirmacion.parquet")
+    (OUT_DIR / "confirmacion.json").write_text(json.dumps(r, ensure_ascii=False, indent=1),
+                                               encoding="utf-8")
+    print(json.dumps(r, ensure_ascii=False, indent=1))
+
+
 def main() -> None:
     etapa = sys.argv[1] if len(sys.argv) > 1 else ""
-    if etapa not in ("control", "medir"):
+    if etapa not in ("control", "medir", "ensayo", "confirmar"):
         sys.exit(__doc__)
     if etapa == "medir":
         if SELLO is None:
             sys.exit("D-EXP-16 no está sellado: no se mide.")
         if (OUT_DIR / "results.json").exists():
             sys.exit("results.json ya existe: el pre-registro permite UNA corrida.")
+    if etapa == "confirmar" and (motivo := motivo_bloqueo(date.today())):
+        sys.exit(f"D-EXP-16, confirmación BLOQUEADA: {motivo}.")
     df, info = preparar()
     control(df, info)
     if etapa == "medir":
         medir(df, info)
+    elif etapa in ("ensayo", "confirmar"):
+        ensayo(df)
+        if etapa == "confirmar":
+            confirmar(df)
 
 
 if __name__ == "__main__":

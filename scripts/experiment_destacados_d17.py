@@ -42,7 +42,7 @@ CONTROL_MAE = {"pts": 6.221, "reb": 2.190, "ast": 1.922, "fg3m": 1.200}
 # Confirmación: destacados publicados de estas fechas. Cerrojo: anotar aquí la fecha de
 # la lectura intermedia de D-EXP-7b (2026-12-31), que va antes.
 CONF_DESDE, CONF_HASTA = "2026-11-10", "2026-12-31"
-LECTURA_D7B: str | None = None
+LECTURA_D7B: str | None = "2027-01-02T04:28:34.960801+00:00"
 LINEA_CONF = (0.46, 0.54)
 
 

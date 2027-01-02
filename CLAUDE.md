@@ -9098,3 +9098,38 @@ PRECISIONES, fijadas antes de ver datos:
 3. D-EXP-17 usa rank 1-2 con ventana de 10, error agrupado por jugador y las bajas registradas ese
    día. Si la línea no pasa, el centro nuevo no se publica en puntos.
 TESTS: 13 nuevos en tests/test_confirmaciones_d16_d17.py.
+
+## D-EXP-7b, LECTURA INTERMEDIA (2027-01-02T04:28:34Z; 1 de enero, noche CDMX). NO ADJUDICA
+
+Etapa `intermedia` añadida hoy a experiment_destacados_d7b.py, con la enmienda del 2026-10-27.
+Publicados del 2026-11-10 al 12-31, rank 1-2: 1 342; ventana corta 1; no jugaron 88; equipo
+distinto 1; EVALUADOS 1 252. No evaluables 6.6% (límite 15%). Control: el centro recalculado es el
+publicado en las 1 252.
+  puntos  MAE 6.013 -> 5.807, mejora +3.41%, IC95 [+0.107, +0.304] puntos; nov +3.4%, dic +3.4%
+  descriptivo: rebotes +3.1%, asistencias +3.6%, triples +1.0% (su IC incluye cero)
+Va por encima del 3% exigido, pero el MDE con esta n es 2.3%: la puerta se aplica al final de la
+temporada regular. C2 no se publica durante 2026-27.
+
+## D-EXP-17 CONFIRMACIÓN (2027-01-02T04:39:18Z), UNA LECTURA: PASA SALVO EN TRIPLES
+
+Después de la lectura anterior, como exigía el sello. Mismas 1 252 filas. Ensayo previo: diferencia 0.
+  CENTRO (MAE mediana -> nuevo)
+    puntos       6.013 -> 5.806  -3.4%  IC95 [+0.103, +0.311]   PASA
+    rebotes      2.024 -> 1.951  -3.6%  IC95 [+0.032, +0.113]   PASA
+    asistencias  1.831 -> 1.762  -3.8%  IC95 [+0.030, +0.109]   PASA
+    triples      1.201 -> 1.174  -2.2%  IC95 [-0.002, +0.056]   NO PASA (se queda la mediana)
+  LÍNEA 50/50 de puntos: 48.6% (error 1.4), en [46%, 54%] -> PASA
+  RANGOS (cobertura / ancho)
+    rebotes      [mín,máx] 87.1% / 7.32 -> nuevo 81.2% / 5.42   PASA
+    asistencias  [mín,máx] 88.3% / 6.78 -> nuevo 80.4% / 4.83   PASA
+PUBLICABLE: centro de puntos, rebotes y asistencias; rangos de rebotes y asistencias.
+LECTURA: en puntos, el centro lineal (-3.44%) empata con la media exponencial de D-EXP-7b (-3.41%):
+casi toda la ganancia es dar más peso y más memoria al historial, no las otras covariables. La
+línea vuelve a quedar algo por debajo del 50%, como en el histórico (48.9%).
+AL IMPLEMENTAR: recalcular la longitud del mensaje 2 (dos rangos más por línea) y guardar la mediana
+de 10 en pts_median, o la lectura final de D-EXP-7b perdería su referencia.
+
+PUBLICACIONES DEL 30-DIC, 31-DIC Y 1-ENE: 13:01 CDMX, 200 en 77, 96 y 77 s, sin errores de Telegram
+ni de memoria en los logs, ningún "#". Rango M estrenado: 16 de 24, 32 de 36 y 24 de 24 destacados
+con rango. Entrega en el canal: PENDIENTE de confirmación de Antonio. VENTANA CERRADA el 2026-12-31.
+Todo partido de la ventana tiene servida de record salvo los 8 del 12-dic.

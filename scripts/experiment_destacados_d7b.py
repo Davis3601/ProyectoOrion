@@ -1,8 +1,10 @@
 """D-EXP-7b, FASE 0: potencia de C2 (vida media 8) contra B0 en puntos.
 
 Solo temporadas hasta 2025-26: el pre-registro prohíbe calcular C2 para ningún
-partido de 2026-27 antes del 2026-12-31, y un assert lo impide. Este script NO
-contiene la lectura intermedia ni la final.
+partido de 2026-27 antes del 2026-12-31, y un assert lo impide en la fase 0.
+
+    python scripts/experiment_destacados_d7b.py            # fase 0 (ya corrida)
+    python scripts/experiment_destacados_d7b.py intermedia # lectura del 2026-12-31: NO adjudica
 
 Lo SELLADO: sd pareada en la población primaria de D-EXP-7, extrapolada a
 n = 3 800. Lo DESCRIPTIVO (no cambia la puerta): la misma cuenta sin arranque y
@@ -15,7 +17,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
-from datetime import datetime, timezone
+import sys
+from datetime import date, datetime, timezone
 from pathlib import Path
 from statistics import NormalDist
 
@@ -33,6 +36,10 @@ N_ESPERADO = 3800
 UMBRAL = 0.03
 Z = 2.8                       # 80% de potencia, dos colas al 5% (la de D-EXP-3)
 PROHIBIDA_DESDE = "2026-27"
+# Lectura intermedia: destacados publicados fuera del arranque y posteriores al sello.
+INTERMEDIA = Path("data/experiment_destacados_d7b/intermedia.json")
+CONF_DESDE, CONF_HASTA = "2026-11-10", "2026-12-31"
+MAX_NO_EVALUABLES = 0.15
 
 
 def assert_sin_temporada_viva(seasons: pd.Series) -> None:
@@ -82,7 +89,77 @@ def resumen(df: pd.DataFrame, n: int = N_ESPERADO) -> dict:
                 for e in (0.0, 0.02, 0.025, 0.03, 0.035, 0.04)}}
 
 
+def separar(filas: list[dict], clasificar) -> tuple[pd.DataFrame, dict]:
+    """Enmienda del 2026-10-27: rank 1-2; ventana corta fuera; solo 'evaluado' entra."""
+    top = [f for f in filas if int(f["rank"] or 1) <= 2]
+    largas = [f for f in top if f["games_in_window"] == 10]
+    vers = [clasificar(f)["veredicto"] for f in largas]
+    cuenta = {v: vers.count(v) for v in ("evaluado", "no_jugo", "equipo_distinto")}
+    frac = 1 - cuenta["evaluado"] / len(largas)
+    ok = pd.DataFrame([{"game_id": f["game_id"], "player_id": int(f["player_id"]),
+                        "centro_log": float(f["pts_median"])}
+                       for f, v in zip(largas, vers) if v == "evaluado"])
+    return ok, {"publicados_rank_1_2": len(top), "ventana_corta": len(top) - len(largas), **cuenta,
+                "no_evaluables": frac, "hallazgo_selector": frac > MAX_NO_EVALUABLES}
+
+
+def contraste(d: pd.DataFrame, stat: str) -> dict:
+    """C2 (vida media 8) contra B0: MAE pareado, positivo = C2 acierta más."""
+    e0, e2 = np.abs(d[stat] - d[f"B0_{stat}"]), np.abs(d[stat] - d[f"C2_{stat}"])
+    x = (e0 - e2).to_numpy(float)
+    m, se = float(x.mean()), float(x.std(ddof=1) / np.sqrt(len(x)))
+    mes = pd.to_datetime(d["game_date"]).dt.strftime("%Y-%m")
+    return {"n": len(x), "mae_b0": float(e0.mean()), "mae_c2": float(e2.mean()),
+            "mejora_rel": m / float(e0.mean()), "ic95": [m - 1.96 * se, m + 1.96 * se],
+            "se_agrupado": se * design_effect(x, d["player_id"].to_numpy()) ** 0.5,
+            "mde_rel": Z * se / float(e0.mean()),
+            "mejora_rel_por_mes": {k: float((e0 - e2)[mes == k].mean() / e0[mes == k].mean())
+                                   for k in sorted(mes.unique())}}
+
+
+def intermedia() -> None:
+    """NO ADJUDICA: la puerta se aplica al final de la temporada regular."""
+    from google.cloud import bigquery
+
+    from nba_predictor.config import settings
+    from nba_predictor.storage.cloud import CloudDataStore
+
+    if date.today() <= date.fromisoformat(CONF_HASTA):
+        raise SystemExit(f"la lectura intermedia es posterior al {CONF_HASTA}")
+    if INTERMEDIA.exists():
+        raise SystemExit(f"{INTERMEDIA} ya existe: se lee una vez")
+    sp = importlib.util.spec_from_file_location(
+        "_seg_d7b", Path(__file__).resolve().parent / "seguimiento_destacados.py")
+    seg = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(seg)
+    store = CloudDataStore(settings.gcp_project_id, settings.bq_dataset, settings.gcs_bucket)
+    cfg = bigquery.QueryJobConfig(query_parameters=[
+        bigquery.ScalarQueryParameter("desde", "DATE", CONF_DESDE),
+        bigquery.ScalarQueryParameter("hasta", "DATE", CONF_HASTA)])
+    t = f"{settings.gcp_project_id}.{settings.bq_dataset}"
+    filas = [dict(r.items()) for r in store._bq.query(seg._SQL.format(t=t), job_config=cfg).result()]
+    ok, cuenta = separar(filas, seg.classify_row)
+    df, games, _, _ = d7.load_frame()
+    if pd.to_datetime(games["game_date"]).max() < pd.Timestamp(CONF_HASTA):
+        raise SystemExit("falta ingesta del último día")
+    u = d7.add_center_arms(df[df["minutes"] > 0].copy(), halflife=HALFLIFE)
+    d = ok.merge(u, on=["game_id", "player_id"], how="left", validate="one_to_one")
+    cols = [f"{b}_{s}" for b in ("B0", "C2") for s in d7.STATS]
+    if d[cols].isna().any().any() or (d["B0_pts"] - d["centro_log"]).abs().max() > 1e-6:
+        raise RuntimeError("CONTROL FALLIDO: el centro recalculado no es el publicado")
+    if d7.season_start_flags(d, games).any():
+        raise RuntimeError("CONTROL FALLIDO: hay filas del régimen de arranque")
+    res = {"generado_utc": datetime.now(timezone.utc).isoformat(), "adjudica": False,
+           "desde": CONF_DESDE, "hasta": CONF_HASTA, "poblacion": cuenta,
+           "pts": contraste(d, "pts"),
+           "descriptivo": {s: contraste(d, s) for s in d7.STATS if s != "pts"}}
+    INTERMEDIA.write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+
+
 def main() -> None:
+    if sys.argv[1:] == ["intermedia"]:
+        return intermedia()
     if OUT.exists():
         raise SystemExit(f"{OUT} ya existe: la fase 0 se corre una vez")
     df, games, _, _ = d7.load_frame()
